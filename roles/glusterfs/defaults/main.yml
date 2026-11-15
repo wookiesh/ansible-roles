@@ -64,6 +64,9 @@ glusterfs_create_brick_dir: true
 glusterfs_brick_device: "" # Leave empty to use directory, specify device for partition
 glusterfs_brick_filesystem: "xfs"
 glusterfs_brick_mount_options: "noatime,nodiratime"
+# Refuse to run unless glusterfs_data_dir is a mount point of its own, so the brick cannot end up
+# on the root filesystem. Off by default: it needs the data disk mounted there beforehand.
+glusterfs_brick_require_own_fs: false
 
 # Firewall ports to open
 glusterfs_firewall_ports:

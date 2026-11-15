@@ -66,13 +66,33 @@
       - ansible_os_family == "Debian"
       - ansible_distribution_major_version | int >= 10
       - ansible_memtotal_mb >= 2048
-      - ansible_mounts | selectattr('mount', 'equalto', '/') | map(attribute='size_available') | first > 10737418240
+      # The brick holds its data on the root filesystem unless it has a disk of its own.
+      - >-
+        (glusterfs_brick_require_own_fs | bool)
+        or (ansible_mounts | selectattr('mount', 'equalto', '/') | map(attribute='size_available') | first > 10737418240)
     fail_msg: |
       ❌ System requirements not met:
       - OS: {{ ansible_distribution }} {{ ansible_distribution_version }} (requires Debian 10+ or Ubuntu 20.04+)
       - Memory: {{ ansible_memtotal_mb }}MB (requires minimum 2048MB)
       - Disk space: Insufficient space on root partition (requires minimum 10GB)
     success_msg: "✅ System requirements validated"
+
+- name: Check that the Gluster data directory is a mount point of its own
+  ansible.builtin.command: mountpoint -q {{ glusterfs_data_dir }}
+  register: glusterfs_data_dir_mountpoint
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: glusterfs_brick_require_own_fs | bool
+
+- name: Assert the brick is not on the root filesystem
+  ansible.builtin.assert:
+    that: glusterfs_data_dir_mountpoint.rc == 0
+    fail_msg: >-
+      {{ glusterfs_data_dir }} is not a mount point, so the brick would be created on the root
+      filesystem. Mount the data disk there first (see docker_host_data_mounts).
+    success_msg: "{{ glusterfs_data_dir }} is a mount point"
+  when: glusterfs_brick_require_own_fs | bool
 
 - name: Display cluster information
   ansible.builtin.debug:

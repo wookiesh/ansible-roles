@@ -37,6 +37,7 @@ This role installs and configures GlusterFS distributed storage with automatic c
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
 | `glusterfs_brick_dir` | string | `"/data/glusterfs/brick"` | Directory for GlusterFS bricks |
+| `glusterfs_brick_require_own_fs` | boolean | `false` | Fail unless `glusterfs_data_dir` is a mount point of its own, so the brick cannot land on the root filesystem. Also skips the 10 GB free space check on `/` |
 | `glusterfs_mount_dir` | string | `"/mnt/glusterfs"` | Mount point for the volume |
 | `glusterfs_replica_count` | integer | `{{ groups[glusterfs_group_name] | length }}` | Number of replicas (auto-set to cluster size) |
 
