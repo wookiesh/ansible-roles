@@ -25,6 +25,13 @@
 
 **Note**: The role performs a single Docker daemon restart after all configuration changes to ensure stability.
 
+### Data disks
+- `docker_host_data_mounts`: List of `{uuid, path, fstype, opts}` data filesystems referenced by UUID in fstab (default: `[]`, storage untouched)
+- `docker_host_data_mounts_obsolete`: Mount points whose fstab entry and mount are removed first, for a disk that changes path (default: `[]`)
+- `docker_host_data_root`: Docker data root; when it is in `docker_host_data_mounts`, Docker gets `RequiresMountsFor` and will not start on an unmounted disk (default: "/var/lib/docker")
+
+The role only rewrites fstab: it never mounts or unmounts a data disk, and it fails when a listed path is not mounted from its UUID. The Docker drop-in is a separate file from the systemd override, so it does not trigger a daemon restart.
+
 ### Docker Compose
 - `docker_host_compose_install`: Install Docker Compose (default: true)
 - `docker_host_compose_install_method`: plugin or standalone (default: "plugin")
@@ -82,6 +89,7 @@ docker_hosts:
 ```
 
 ## Tags
+- `data_disks`: Data disks referenced by UUID in fstab (swarm nodes)
 - `docker_install`: Docker engine installation
 - `docker_compose`: Docker Compose installation
 - `docker_config`: Docker daemon configuration

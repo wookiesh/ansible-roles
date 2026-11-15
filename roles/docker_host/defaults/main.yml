@@ -3,6 +3,15 @@
 docker_host_install_method: "script" # script (recommended), repository (legacy)
 docker_host_version: "latest"
 
+# Data disks to reference by UUID in fstab, e.g.
+#   - { uuid: 4c55e3c0-f981-4045-b201-63dd4055b668, path: /var/lib/docker }
+# Empty (default) leaves storage untouched, for hosts with a single disk.
+docker_host_data_mounts: []
+docker_host_data_root: /var/lib/docker
+# Mount points whose fstab entry and mount are removed before the entries above are written,
+# for when a data disk changes path (e.g. the template mounted it on /data/gluster).
+docker_host_data_mounts_obsolete: []
+
 # Docker installation control
 docker_host_auto_update: false # Set to true to allow automatic updates
 docker_host_skip_update_if_running: true # Skip update if containers are running

@@ -21,6 +21,12 @@
     - docker_host_daemon_config['live-restore'] | default(false) | bool
     - not (docker_host_swarm_enabled | bool)
 
+# Phase 0: data disks (swarm nodes). Static import so the data_disks tag selects these tasks.
+- name: Import data disk tasks
+  ansible.builtin.import_tasks: data_disks.yaml
+  tags: [data_disks]
+  when: docker_host_data_mounts | length > 0
+
 # Phase 1: Docker installation and basic configuration
 - name: Import Docker installation tasks
   ansible.builtin.include_tasks: install.yaml

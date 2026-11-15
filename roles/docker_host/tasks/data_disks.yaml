@@ -1,0 +1,88 @@
+---
+# Data disks mounted by filesystem UUID, never by kernel device name: the sdX order can change
+# between boots, which mounted the root partition on the Gluster path and left Docker writing
+# to / on a swarm node. The fstab entry is rewritten in place (state: present does not mount or
+# unmount anything), so this is safe to run against a live node.
+
+- name: Check that each data filesystem exists
+  ansible.builtin.stat:
+    path: "/dev/disk/by-uuid/{{ item.uuid }}"
+  loop: "{{ docker_host_data_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: docker_host_data_mounts_stat
+  check_mode: false
+  become: true
+
+- name: Refuse to rewrite fstab for a filesystem that is not present
+  ansible.builtin.assert:
+    that: item.stat.exists
+    fail_msg: "No filesystem with UUID {{ item.item.uuid }} for {{ item.item.path }}"
+    quiet: true
+  loop: "{{ docker_host_data_mounts_stat.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+
+- name: Drop the fstab entry and mount of obsolete data paths
+  ansible.posix.mount:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ docker_host_data_mounts_obsolete }}"
+  become: true
+
+- name: Reference the data filesystems by UUID in fstab
+  ansible.posix.mount:
+    src: "UUID={{ item.uuid }}"
+    path: "{{ item.path }}"
+    fstype: "{{ item.fstype | default('ext4') }}"
+    opts: "{{ item.opts | default('defaults') }}"
+    passno: "2"
+    state: present
+  loop: "{{ docker_host_data_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  become: true
+
+# Read live rather than from ansible_mounts, which gathering=smart may serve from a stale cache.
+- name: Read the filesystem currently mounted on each data path
+  ansible.builtin.command: findmnt --noheadings --output UUID --mountpoint {{ item.path }}
+  loop: "{{ docker_host_data_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: docker_host_data_mounts_live
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Assert each data path is mounted from its own filesystem
+  ansible.builtin.assert:
+    that: (item.stdout | trim) == item.item.uuid
+    fail_msg: >-
+      {{ item.item.path }} is not mounted from UUID {{ item.item.uuid }}
+      (found '{{ item.stdout | trim }}'). Docker or Gluster data would land on another filesystem.
+    quiet: true
+  loop: "{{ docker_host_data_mounts_live.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+
+# Separate file from override.conf on purpose: a change there triggers a Docker restart, which
+# stops every container on a swarm node. Only a daemon-reload is needed for this one.
+- name: Create the Docker systemd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Stop Docker from starting when its data mount is missing
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker.service.d/requires-mounts.conf
+    content: |
+      [Unit]
+      RequiresMountsFor={{ docker_host_data_root }}
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Reload systemd daemon
+  when: docker_host_data_root in (docker_host_data_mounts | map(attribute='path') | list)
