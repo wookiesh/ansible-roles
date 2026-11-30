@@ -23,7 +23,6 @@ services:
       - NET_BIND_SERVICE
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
       - letsencrypt:/letsencrypt
       - {{ traefik_config_dir }}/dynamic:/etc/traefik/dynamic

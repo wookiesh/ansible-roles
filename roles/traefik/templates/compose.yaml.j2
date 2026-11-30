@@ -18,7 +18,6 @@ services:
       - no-new-privileges:false
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
 {% if traefik_acme_enabled | default(false) %}
       - letsencrypt:/letsencrypt
