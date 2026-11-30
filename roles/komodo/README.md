@@ -2,7 +2,7 @@
 
 Deploys [Komodo](https://komo.do), GitOps orchestrator for Docker Compose/Swarm stacks (deployment, image updates, drift detection).
 
-Mode is controlled per-host by `komodo_mode`, following the same pattern as the `dozzle` role:
+Mode is controlled per-host by `komodo_mode`:
 
 - **`core`** (exactly one host, the central server): deploys MongoDB + Komodo Core + a local Periphery agent, all sharing a `keys` volume for the built-in co-located key exchange (no onboarding key needed for this host's own Periphery).
 - **`periphery`** (every other host): deploys a standalone Periphery agent that connects outbound to Core over HTTPS, authenticating via a per-host onboarding key minted automatically through the Core API (login as admin, then `POST /write/CreateOnboardingKey`), delegated to the `core` host.

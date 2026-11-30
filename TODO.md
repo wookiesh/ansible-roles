@@ -13,13 +13,6 @@ ansible-playbook playbooks/maintenance/uninstall.yaml -e "role=portainer" -l swa
 - [ ] `uptimekuma`
 - [ ] `alloy`
 - [ ] `traefik`
-- [x] `dozzle`
-
-## Known limitations
-
-- **`dozzle` agent auth** — agents expose port 7007 with no authentication. `dozzle_agent_bind_ip`
-  limits the bind interface but relies on external firewall for production isolation.
-  Long-term fix: mTLS between agent and central (Dozzle supports `--ssl-cert-file` / `--ssl-key-file`).
 
 ## New roles to create
 
