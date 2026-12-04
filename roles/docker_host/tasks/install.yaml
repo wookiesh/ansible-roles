@@ -33,17 +33,18 @@
   register: docker_host_running_containers
   ignore_errors: true
   changed_when: false
+  check_mode: false
   when: docker_host_check.rc == 0
 
 - name: Warn about running containers
   ansible.builtin.debug:
     msg: |
-      WARNING: {{ docker_host_running_containers.stdout_lines | length }} containers are currently running.
+      WARNING: {{ docker_host_running_containers.stdout_lines | default([]) | length }} containers are currently running.
       Docker installation may restart the daemon and affect these containers.
       Consider stopping them manually before proceeding if needed.
   when:
     - docker_host_check.rc == 0
-    - docker_host_running_containers.stdout_lines | length > 0
+    - docker_host_running_containers.stdout_lines | default([]) | length > 0
     - docker_host_should_install
 
 - name: Display Docker installation status
@@ -57,7 +58,7 @@
        - Needs update: {{ docker_host_needs_update }}
        - Auto-update enabled: {{ docker_host_auto_update }}
        - Should install/update: {{ docker_host_should_install }}
-      - Running containers: {{ running_containers.stdout_lines | length | default(0) }}
+      - Running containers: {{ docker_host_running_containers.stdout_lines | default([]) | length }}
   when: docker_host_check.rc == 0 or docker_host_should_install
 
 - name: Download Docker installation script

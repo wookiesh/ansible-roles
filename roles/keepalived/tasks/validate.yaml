@@ -37,8 +37,9 @@
       - item.virtual_router_id is number
       - item.virtual_router_id >= 1 and item.virtual_router_id <= 255
       - item.priority is defined
-      - item.priority is number
-      - item.priority >= 1 and item.priority <= 255
+      # A templated priority (e.g. per-host Jinja in the inventory) arrives as a string
+      - item.priority | string is match('^[0-9]+$')
+      - (item.priority | int) >= 1 and (item.priority | int) <= 255
       - item.advert_int is defined
       - item.advert_int is number
       - item.advert_int >= 1
