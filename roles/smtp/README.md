@@ -45,6 +45,7 @@ This role configures Postfix as either a null client or relay host following 202
 ### Security & TLS
 - `smtp_use_tls`: Enable TLS for outgoing connections (default: `true`)
 - `smtp_tls_security_level`: TLS security level (default: `"encrypt"`)
+- `smtp_smtpd_tls_cert_file` / `smtp_smtpd_tls_key_file`: certificate and key the relay presents to its clients (default: the self-signed snakeoil pair, which verifying clients reject; on a Proxmox node `/etc/pve/local/pveproxy-ssl.pem` and `.key`, renewed by its ACME config)
 - `smtp_sasl_auth_enable`: Enable SASL authentication for outgoing connections (default: `false`)
 
 ### Authentication (use vault variables)

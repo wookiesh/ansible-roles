@@ -75,6 +75,13 @@ smtp_sasl_password: "{{ vault_smtp_sasl_password | default('') }}"
 smtp_tls_mandatory_protocols: "!SSLv2, !SSLv3, !TLSv1, !TLSv1.1, TLSv1.2, TLSv1.3"
 smtp_tls_mandatory_ciphers: "high"
 
+# Certificate presented to clients connecting to the relay (smtpd side).
+# The snakeoil pair is self-signed: clients that verify (Uptime Kuma, apps
+# with strict TLS) reject it, so point these at a real certificate. On a
+# Proxmox node, its ACME-managed pveproxy pair works and renews itself.
+smtp_smtpd_tls_cert_file: /etc/ssl/certs/ssl-cert-snakeoil.pem
+smtp_smtpd_tls_key_file: /etc/ssl/private/ssl-cert-snakeoil.key
+
 # System Aliases
 smtp_root_alias: "" # Optional: redirect root mail to an external address (e.g. admin@example.com)
 smtp_aliases:
