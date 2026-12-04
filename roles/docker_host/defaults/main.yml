@@ -22,6 +22,13 @@ docker_host_install_script_path: "/tmp/get-docker.sh"
 docker_host_install_script_dry_run: false
 
 # Docker daemon configuration (2025 best practices)
+# Mask nftables.service. Its config starts with "flush ruleset", so a package
+# upgrade (postinst try-restart) or any restart wipes the iptables-nft rules
+# Docker relies on (DNAT/MASQUERADE, no userland-proxy fallback). Masked, not
+# stopped: ExecStop flushes too. Set false on a host whose firewall is
+# managed through nftables.service.
+docker_host_mask_nftables: true
+
 docker_host_daemon_config:
   log-driver: "json-file"
   log-opts:

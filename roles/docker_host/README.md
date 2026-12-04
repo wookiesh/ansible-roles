@@ -22,6 +22,7 @@
 - `docker_host_add_user_to_group`: Add user to docker group (default: true)
 - `docker_host_daemon_config`: Docker daemon configuration (see defaults)
 - `docker_host_systemd_override`: Create systemd override (default: true)
+- `docker_host_mask_nftables`: Mask `nftables.service`, whose default config starts with `flush ruleset` and would wipe Docker's iptables-nft rules on a package upgrade or restart; never stopped, since stopping flushes too (default: true, set false where the firewall lives in `nftables.service`)
 
 **Note**: The role performs a single Docker daemon restart after all configuration changes to ensure stability.
 

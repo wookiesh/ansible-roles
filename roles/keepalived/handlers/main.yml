@@ -109,9 +109,11 @@
   changed_when: false
   failed_when: false
 
+# Load only the VRRP drop-in: /etc/nftables.conf starts with "flush ruleset"
+# and would wipe Docker's rules on the DNS nodes.
 - name: Reload nftables
   ansible.builtin.command:
-    cmd: nft --file /etc/nftables.conf
+    cmd: nft --file /etc/nftables.d/keepalived-vrrp.nft
   when: ansible_distribution == "Ubuntu" and ansible_distribution_version is version('24.04', '>=')
   changed_when: false
   listen: "reload nftables"
