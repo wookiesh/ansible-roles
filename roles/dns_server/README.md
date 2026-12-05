@@ -73,7 +73,7 @@ When clustering is enabled, port `dns_server_tls_port` (`53443/tcp`) is publishe
 |----------|---------|-------------|
 | `dns_server_group_name` | `dns_servers` | Inventory group name; `[0]` is the primary node |
 | `dns_server_zones` | `[]` | List of zone definitions (see below) |
-| `dns_server_apps` | `[]` | List of Technitium apps to install from the app store |
+| `dns_server_apps` | `[]` | List of Technitium apps (`name`, `url` from the app store) to install. Nothing is installed when empty. With clustering, apps are installed on the primary only and the cluster propagates them to the secondaries |
 
 Each zone entry:
 
