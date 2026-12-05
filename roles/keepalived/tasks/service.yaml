@@ -38,6 +38,7 @@
 - name: Check VRRP status
   ansible.builtin.shell:
     cmd: "set -o pipefail && keepalived --dump-data | grep -A 5 'VRRP Instance' || echo 'VRRP status not available'"
+    executable: /bin/bash
   register: keepalived_vrrp_status
   changed_when: false
   failed_when: false

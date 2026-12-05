@@ -7,8 +7,10 @@
 
 - name: Check if virtual IPs are configured
   ansible.builtin.shell:
-    cmd: "set -o pipefail && ip addr show | grep '{{ item.1.split()[0] }}' || echo 'IP not found'"
-  loop: "{{ keepalived_vrrp_instances | subelements('virtual_ipaddress') }}"
+    cmd: "set -o pipefail && ip -4 addr show | grep -F ' {{ item.split()[0] }} ' || echo 'IP not found'"
+    executable: /bin/bash
+  # VIPs only: looping over the instances would print auth_pass
+  loop: "{{ keepalived_vrrp_instances | map(attribute='virtual_ipaddress') | flatten }}"
   register: keepalived_vip_check
   changed_when: false
   failed_when: false
@@ -18,18 +20,20 @@
 
 - name: Display virtual IP status
   ansible.builtin.debug:
-    msg: "🌐 Virtual IP {{ item.item.1.split()[0] }}: {{ 'Configured' if 'IP not found' not in item.stdout else 'Not configured' }}"
+    msg: "🌐 Virtual IP {{ item.item.split()[0] }}: {{ 'Configured' if 'IP not found' not in item.stdout else 'Not configured' }}"
   loop: "{{ keepalived_vip_check.results }}"
   loop_control:
-    label: "{{ item.item.1.split()[0] }}"
+    label: "{{ item.item.split()[0] }}"
   when:
     - keepalived_vrrp_instances | length > 0
     - keepalived_service_state == "started"
 
 - name: Test connectivity to virtual IPs
   ansible.builtin.shell:
-    cmd: "set -o pipefail && ping -c 1 -W 1 {{ item.1.split()[0] }} || echo 'Ping failed'"
-  loop: "{{ keepalived_vrrp_instances | subelements('virtual_ipaddress') }}"
+    cmd: "set -o pipefail && ping -c 1 -W 1 {{ item.split()[0].split('/')[0] }} || echo 'Ping failed'"
+    executable: /bin/bash
+  # VIPs only: looping over the instances would print auth_pass
+  loop: "{{ keepalived_vrrp_instances | map(attribute='virtual_ipaddress') | flatten }}"
   register: keepalived_vip_ping
   changed_when: false
   failed_when: false
@@ -39,10 +43,10 @@
 
 - name: Display connectivity test results
   ansible.builtin.debug:
-    msg: "🔗 Connectivity to {{ item.item.1.split()[0] }}: {{ 'Success' if '1 received' in item.stdout else 'Failed' }}"
+    msg: "🔗 Connectivity to {{ item.item.split()[0] }}: {{ 'Success' if '1 received' in item.stdout else 'Failed' }}"
   loop: "{{ keepalived_vip_ping.results }}"
   loop_control:
-    label: "{{ item.item.1.split()[0] }}"
+    label: "{{ item.item.split()[0] }}"
   when:
     - keepalived_vrrp_instances | length > 0
     - keepalived_service_state == "started"
