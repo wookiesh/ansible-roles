@@ -99,7 +99,6 @@ smtp_relay_credentials: {}
 smtp_null_sender_relayhost: ""
 
 # Security & TLS Configuration
-smtp_use_tls: true
 smtp_tls_security_level: "encrypt"
 smtp_sasl_auth_enable: false
 smtp_sasl_security_options: "noanonymous"
