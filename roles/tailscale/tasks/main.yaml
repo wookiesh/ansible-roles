@@ -239,25 +239,47 @@
         tailscale_tags | length > 0
       }}
 
+- name: Build the tailscale up arguments
+  ansible.builtin.set_fact:
+    tailscale_up_args: >-
+      --advertise-routes={{ tailscale_advertise_routes | join(',') if tailscale_advertise_routes else '' }}
+      --accept-routes={{ tailscale_accept_routes | ternary('true', 'false') }}
+      --advertise-exit-node={{ tailscale_advertise_exit_node | ternary('true', 'false') }}
+      --exit-node={{ tailscale_exit_node if tailscale_exit_node else '' }}
+      --exit-node-allow-lan-access={{ tailscale_exit_node_allow_lan_access | ternary('true', 'false') }}
+      --accept-dns={{ tailscale_accept_dns | ternary('true', 'false') }}
+      --advertise-tags={{ tailscale_tags | join(',') if tailscale_tags else '' }}
+      --ssh={{ tailscale_ssh_enabled | ternary('true', 'false') }}
+      --hostname={{ tailscale_hostname }}
+      --reset={{ tailscale_reset | ternary('true', 'false') }}
+
+# tailscale up applies settings live. Run it only when the arguments differ
+# from the last applied set (recorded below) or the node just authenticated,
+# so reruns neither report changed nor restart tailscaled.
+- name: Read the last applied tailscale up arguments
+  ansible.builtin.slurp:
+    src: /var/lib/tailscale/ansible-up-args
+  register: tailscale_up_marker
+  failed_when: false
+  when: tailscale_enabled
+
 - name: Configure Tailscale networking
-  ansible.builtin.command: |
-    tailscale up
-    --advertise-routes={{ tailscale_advertise_routes | join(',') if tailscale_advertise_routes else '' }}
-    --accept-routes={{ tailscale_accept_routes | ternary('true', 'false') }}
-    --advertise-exit-node={{ tailscale_advertise_exit_node | ternary('true', 'false') }}
-    --exit-node={{ tailscale_exit_node if tailscale_exit_node else '' }}
-    --exit-node-allow-lan-access={{ tailscale_exit_node_allow_lan_access | ternary('true', 'false') }}
-    --accept-dns={{ tailscale_accept_dns | ternary('true', 'false') }}
-    --advertise-tags={{ tailscale_tags | join(',') if tailscale_tags else '' }}
-    --ssh={{ tailscale_ssh_enabled | ternary('true', 'false') }}
-    --hostname={{ tailscale_hostname }}
-    --reset={{ tailscale_reset | ternary('true', 'false') }}
+  ansible.builtin.command: "tailscale up {{ tailscale_up_args }}"
   register: tailscale_network_config
   changed_when: tailscale_network_config.rc == 0
   when:
     - tailscale_enabled
     - tailscale_needs_network_config
-  notify: Restart Tailscale
+    - >-
+      (tailscale_up_marker.content | default('') | b64decode | trim) != tailscale_up_args
+      or (tailscale_auth_result | default({})) is changed
+
+- name: Record the applied tailscale up arguments  # noqa: no-handler
+  ansible.builtin.copy:
+    content: "{{ tailscale_up_args }}\n"
+    dest: /var/lib/tailscale/ansible-up-args
+    mode: "0600"
+  when: tailscale_network_config is changed
 
 - name: Configure firewall rules
   ansible.builtin.include_tasks: firewall.yaml
