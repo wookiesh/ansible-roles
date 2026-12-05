@@ -1,5 +1,6 @@
 ---
 - name: Create Traefik Docker Compose file
+  diff: false  # the file embeds secrets (API token, onboarding key)
   ansible.builtin.template:
     src: compose.yaml.j2
     dest: "{{ traefik_compose_file }}"
@@ -58,7 +59,8 @@
   ansible.builtin.command:
     cmd: "docker compose -f {{ traefik_compose_file }} up -d"
   register: traefik_deploy
-  changed_when: "'is up-to-date' not in traefik_deploy.stderr"
+  # Compose v2 reports "Running" for untouched containers
+  changed_when: traefik_deploy.stderr is search('Created|Recreated|Started')
   when: traefik_deployment_mode == "compose"
 
 - name: Install pip for Python3
