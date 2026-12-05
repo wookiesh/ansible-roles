@@ -1,4 +1,17 @@
 ---
+- name: Check that NUT credentials are provided by the inventory
+  ansible.builtin.assert:
+    that:
+      - nut_server_monitor_users | length > 0
+      - nut_server_monitor_users[0].role == 'master'
+      - (nut_server_admin_users + nut_server_monitor_users) | rejectattr('password', 'defined') | list | length == 0
+      - (nut_server_admin_users + nut_server_monitor_users) | map(attribute='password') | map('string') | select('equalto', '') | list | length == 0
+      - (nut_server_admin_users + nut_server_monitor_users) | map(attribute='name') | unique | list | length == (nut_server_admin_users + nut_server_monitor_users) | length
+    fail_msg: >-
+      nut_server_monitor_users (first one with role master) and nut_server_admin_users must be set
+      in the inventory with non-empty passwords and unique names. See the role README.
+    quiet: true
+
 - name: Install NUT server packages
   ansible.builtin.package:
     name:
@@ -15,6 +28,9 @@
     group: nut
     mode: "{{ item.mode }}"
   loop: "{{ nut_server_config_files }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  no_log: "{{ nut_server_no_log }}"
   notify: Restart NUT services
 
 - name: Enable and start NUT services

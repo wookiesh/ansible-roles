@@ -1,0 +1,28 @@
+# Managed by Ansible (role nut_client), manual changes will be overwritten
+RUN_AS_USER nut
+
+MONITOR {{ nut_client_ups_name }}@{{ nut_client_server_host }}{{ ':' ~ nut_client_server_port if nut_client_server_port | int != 3493 else '' }} 1 {{ nut_client_user }} {{ nut_client_password }} slave
+
+MINSUPPLIES {{ nut_client_minsupplies }}
+SHUTDOWNCMD "{{ nut_client_shutdown_command }}"
+NOTIFYCMD "{{ nut_client_notify_command }}"
+
+NOTIFYFLAG ONLINE   SYSLOG+WALL+EXEC
+NOTIFYFLAG ONBATT   SYSLOG+WALL+EXEC
+NOTIFYFLAG LOWBATT  SYSLOG+WALL+EXEC
+NOTIFYFLAG FSD      SYSLOG+WALL+EXEC
+NOTIFYFLAG COMMOK   SYSLOG+WALL+EXEC
+NOTIFYFLAG COMMBAD  SYSLOG+WALL+EXEC
+NOTIFYFLAG SHUTDOWN SYSLOG+WALL+EXEC
+NOTIFYFLAG REPLBATT SYSLOG+WALL+EXEC
+NOTIFYFLAG NOCOMM   SYSLOG+WALL+EXEC
+NOTIFYFLAG NOPARENT SYSLOG+WALL
+
+POLLFREQ {{ nut_client_poll_freq }}
+POLLFREQALERT {{ nut_client_poll_freq_alert }}
+HOSTSYNC {{ nut_client_hostsync }}
+DEADTIME {{ nut_client_deadtime }}
+POWERDOWNFLAG {{ nut_client_powerdown_flag }}
+RBWARNTIME {{ nut_client_rb_warn_time }}
+NOCOMMWARNTIME {{ nut_client_nocomm_warn_time }}
+FINALDELAY {{ nut_client_final_delay }}

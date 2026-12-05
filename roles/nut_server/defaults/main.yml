@@ -11,22 +11,26 @@ nut_server_ups_list:
     vendor: MEC
     vendorid: "0001"
 
-nut_server_admin_users:
-  - name: "admin"
-    password: "admin_pass"
-    actions: ["SET", "fsd"]
-    instcmds: "ALL"
+# Credentials are never defined here (this repository is public).
+# Provide both lists from the inventory, with passwords coming from the vault.
+# Admin users may run instant commands (SET, fsd), monitor users only read the UPS.
+# The first monitor user must have the role "master": it is the local upsmon account.
+nut_server_admin_users: []
+  # - name: admin
+  #   password: "{{ vault_nut_admin_password }}"
+  #   actions: ["SET", "fsd"]
+  #   instcmds: "ALL"
 
-nut_server_monitor_users:
-  - name: server_mon
-    password: server_pass
-    role: master
-  - name: client_mon
-    password: client_pass
-    role: slave
-  # - name: "monuser"
-  #   password: "monpass"
-  #   role: "slave"
+nut_server_monitor_users: []
+  # - name: server_mon
+  #   password: "{{ vault_nut_server_mon_password }}"
+  #   role: master
+  # - name: some_client
+  #   password: "{{ vault_nut_some_client_password }}"
+  #   role: slave
+
+# Hide credentials from task output and diffs (set to false only to debug)
+nut_server_no_log: true
 
 nut_server_config_files:
   - src: "nut.conf.j2"

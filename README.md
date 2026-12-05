@@ -18,6 +18,8 @@ Use `hosts:` in your playbook to control which hosts a role runs on.
 | [`dotfiles`](roles/dotfiles/) | Install and configure dotfiles using GNU Stow |
 | [`glusterfs`](roles/glusterfs/) | Install and configure GlusterFS distributed storage |
 | [`keepalived`](roles/keepalived/) | Keepalived high availability and virtual IP management |
+| [`nut_client`](roles/nut_client/) | NUT in netclient mode: `upsmon` watching a remote UPS, `nut-server` masked |
+| [`nut_server`](roles/nut_server/) | NUT server (`upsd` + driver + `upsmon` master) for a USB UPS; credentials come from the inventory |
 | [`prompt_starship`](roles/prompt_starship/) | Install and configure the Starship shell prompt |
 | [`server`](roles/server/) | Configure automatic updates for servers |
 | [`smtp`](roles/smtp/) | Configure Postfix as null client, relay host, or sender-dependent multi-relay smart-host |

@@ -1,2 +1,33 @@
 ---
-# Default variables for nut_client
+# Default variables for nut_client (NUT in netclient mode: upsmon only, no upsd, no driver)
+
+# UPS to monitor, as exposed by the NUT server: <name>@<host>[:port]
+nut_client_ups_name: ""
+nut_client_server_host: ""
+nut_client_server_port: 3493
+
+# Credentials of a "slave" user declared on the NUT server (upsd.users).
+# Never set a password in this repository (it is public): provide it from the vault.
+nut_client_user: ""
+nut_client_password: ""
+
+# Number of power supplies that must be online to keep this host running
+nut_client_minsupplies: 1
+
+nut_client_shutdown_command: "/bin/systemctl halt"
+nut_client_notify_command: "/sbin/upssched"
+nut_client_poll_freq: 5
+nut_client_poll_freq_alert: 5
+nut_client_hostsync: 15
+nut_client_deadtime: 15
+nut_client_final_delay: 5
+nut_client_powerdown_flag: "/etc/killpower"
+nut_client_rb_warn_time: 43200
+nut_client_nocomm_warn_time: 300
+
+# Mask nut-server.service: recent packages enable it through nut.target even in
+# netclient mode, and it then fails with "at least one UPS must be defined".
+nut_client_mask_server: true
+
+# Hide the credentials from task output and diffs (set to false only to debug)
+nut_client_no_log: true

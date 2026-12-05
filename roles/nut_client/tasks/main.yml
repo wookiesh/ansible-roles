@@ -1,2 +1,65 @@
 ---
-# Main tasks for nut_client
+- name: Check that the NUT server and credentials are provided by the inventory
+  ansible.builtin.assert:
+    that:
+      - nut_client_ups_name | length > 0
+      - nut_client_server_host | length > 0
+      - nut_client_user | length > 0
+      - nut_client_password | length > 0
+    fail_msg: >-
+      nut_client_ups_name, nut_client_server_host, nut_client_user and nut_client_password
+      must be set in the inventory (password from the vault). See the role README.
+    quiet: true
+
+- name: Install the NUT client package
+  ansible.builtin.package:
+    name: nut-client
+    state: present
+
+- name: Configure NUT in netclient mode
+  ansible.builtin.copy:
+    dest: /etc/nut/nut.conf
+    content: |
+      # Managed by Ansible (role nut_client)
+      MODE=netclient
+    owner: root
+    group: nut
+    mode: "0644"
+  notify: Restart NUT monitor
+
+- name: Deploy upsmon configuration
+  ansible.builtin.template:
+    src: upsmon.conf.j2
+    dest: /etc/nut/upsmon.conf
+    owner: root
+    group: nut
+    mode: "0600"
+  no_log: "{{ nut_client_no_log }}"
+  notify: Restart NUT monitor
+
+- name: Mask nut-server.service (not used in netclient mode)
+  ansible.builtin.file:
+    src: /dev/null
+    dest: /etc/systemd/system/nut-server.service
+    state: link
+    force: true
+  when: nut_client_mask_server
+  register: nut_client_server_mask
+
+- name: Reload systemd after masking nut-server
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: nut_client_server_mask is changed
+
+- name: Reset the failed state of nut-server.service
+  ansible.builtin.command:
+    cmd: systemctl reset-failed nut-server.service
+  changed_when: false
+  failed_when: false
+  when: nut_client_server_mask is changed
+
+- name: Enable and start the NUT monitor
+  ansible.builtin.systemd:
+    name: nut-monitor
+    enabled: true
+    state: started
