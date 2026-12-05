@@ -112,7 +112,10 @@ smtp_sasl_user: "{{ vault_smtp_sasl_user | default('') }}"
 smtp_sasl_password: "{{ vault_smtp_sasl_password | default('') }}"
 
 # TLS Protocol Settings
-smtp_tls_mandatory_protocols: "!SSLv2!SSLv3!TLSv1!TLSv1.1, TLSv1.2, TLSv1.3"
+# Postfix >= 3.6 range syntax. The old mixed list ("!SSLv2!SSLv3!TLSv1!TLSv1.1,
+# TLSv1.2, TLSv1.3") is rejected as invalid by Postfix 3.10 (Ubuntu 26.04,
+# Debian 13): no STARTTLS offered and outbound TLS aborted.
+smtp_tls_mandatory_protocols: ">=TLSv1.2"
 smtp_tls_mandatory_ciphers: "high"
 
 # Certificate presented to clients connecting to the relay (smtpd side).
