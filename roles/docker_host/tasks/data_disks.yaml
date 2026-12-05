@@ -43,7 +43,7 @@
     label: "{{ item.path }}"
   become: true
 
-# Read live rather than from ansible_mounts, which gathering=smart may serve from a stale cache.
+# Read live rather than from ansible_facts.mounts, which gathering=smart may serve from a stale cache.
 - name: Read the filesystem currently mounted on each data path
   ansible.builtin.command: findmnt --noheadings --output UUID --mountpoint {{ item.path }}
   loop: "{{ docker_host_data_mounts }}"

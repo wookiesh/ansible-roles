@@ -70,7 +70,7 @@
 
 - name: Create docker config directory for user
   ansible.builtin.file:
-    path: "{{ ansible_env.HOME }}/.docker"
+    path: "{{ ansible_facts.env.HOME }}/.docker"
     state: directory
     mode: "0755"
     owner: "{{ docker_host_user }}"

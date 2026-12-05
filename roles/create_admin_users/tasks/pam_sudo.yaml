@@ -4,14 +4,14 @@
     name: libpam-ssh-agent-auth
     state: present
   become: true
-  when: ansible_os_family == "Debian"
+  when: ansible_facts.os_family == "Debian"
 
 - name: Install pam-ssh-agent-auth (RedHat)
   ansible.builtin.package:
     name: pam_ssh_agent_auth
     state: present
   become: true
-  when: ansible_os_family == "RedHat"
+  when: ansible_facts.os_family == "RedHat"
 
 - name: Preserve SSH_AUTH_SOCK in sudoers and force a pty for pam_ssh_agent_auth
   ansible.builtin.copy:

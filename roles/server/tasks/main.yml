@@ -13,7 +13,7 @@
   block:
     - name: Display hostname configuration
       ansible.builtin.debug:
-        msg: "Configuring hostname: {{ ansible_hostname }} -> {{ inventory_hostname }}"
+        msg: "Configuring hostname: {{ ansible_facts.hostname }} -> {{ inventory_hostname }}"
 
     - name: Set system hostname
       ansible.builtin.hostname:

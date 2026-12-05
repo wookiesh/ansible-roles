@@ -7,7 +7,7 @@ ServerAliveCountMax 2
 ControlMaster auto
 ControlPersist 10m
 ControlPath ~/.ssh/cm-%r@%h:%p
-{% if ansible_os_family == "Darwin" %}
+{% if ansible_facts.os_family == "Darwin" %}
 AddKeysToAgent yes
 UseKeychain yes
 {% endif %}

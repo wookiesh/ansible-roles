@@ -10,13 +10,13 @@
   ansible.builtin.apt:
     update_cache: true
     cache_valid_time: 3600
-  when: ansible_os_family == "Debian"
+  when: ansible_facts.os_family == "Debian"
   become: true
 
 - name: Update package cache (RedHat/CentOS)
   ansible.builtin.dnf:
     update_cache: true
-  when: ansible_os_family == "RedHat"
+  when: ansible_facts.os_family == "RedHat"
   become: true
 
 - name: Install keepalived package (Debian/Ubuntu)
@@ -25,7 +25,7 @@
     state: present
     update_cache: false
   when:
-    - ansible_os_family == "Debian"
+    - ansible_facts.os_family == "Debian"
     - keepalived_install_method == "package"
     - (not keepalived_install_check.stat.exists or keepalived_auto_update)
   become: true
@@ -36,7 +36,7 @@
     name: "keepalived{{ '-' + keepalived_version if keepalived_version != 'latest' else '' }}"
     state: present
   when:
-    - ansible_os_family == "RedHat"
+    - ansible_facts.os_family == "RedHat"
     - keepalived_install_method == "package"
     - (not keepalived_install_check.stat.exists or keepalived_auto_update)
   become: true

@@ -68,7 +68,7 @@ tailscale_packages_arch:
 
 # Repository configuration
 tailscale_repository_enabled: true
-tailscale_repository_key_url: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_distribution_release }}.noarmor.gpg"
+tailscale_repository_key_url: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_facts.distribution_release }}.noarmor.gpg"
 tailscale_repository_key_path: "/usr/share/keyrings/tailscale-archive-keyring.gpg"
 tailscale_repository_list_path: "/etc/apt/sources.list.d/tailscale.list"
 

@@ -250,7 +250,7 @@
 - name: Configure firewall for VRRP (ufw)
   ansible.builtin.command: ufw allow proto vrrp from any to any comment "Allow VRRP for keepalived"
   when:
-    - ansible_os_family == "Debian"
+    - ansible_facts.os_family == "Debian"
     - keepalived_ufw_check.rc == 0
   become: true
   register: keepalived_ufw_vrrp
@@ -264,7 +264,7 @@
     permanent: true
     immediate: true
   when:
-    - ansible_os_family == "RedHat"
+    - ansible_facts.os_family == "RedHat"
     - "'firewalld' in ansible_facts.packages"
   become: true
   failed_when: false
@@ -281,8 +281,8 @@
     dest: "/etc/nftables.d/keepalived-vrrp.nft"
     mode: "0644"
   when:
-    - ansible_distribution == "Ubuntu"
-    - ansible_distribution_version is version('24.04', '>=')
+    - ansible_facts.distribution == "Ubuntu"
+    - ansible_facts.distribution_version is version('24.04', '>=')
     - keepalived_nftables_check.status is defined
     - keepalived_nftables_check.status.ActiveState == "active"
     - keepalived_nftables_check.status.LoadState != "masked"
@@ -297,7 +297,7 @@
     permanent: true
     immediate: true
   when:
-    - ansible_os_family == "RedHat"
+    - ansible_facts.os_family == "RedHat"
     - "'firewalld' in ansible_facts.packages"
   become: true
   failed_when: false
@@ -312,8 +312,8 @@
     jump: ACCEPT
     state: present
   when:
-    - ansible_distribution == "Ubuntu"
-    - ansible_distribution_version is version('24.04', '>=')
+    - ansible_facts.distribution == "Ubuntu"
+    - ansible_facts.distribution_version is version('24.04', '>=')
   become: true
 
 - name: Add keepalived user to required groups

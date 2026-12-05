@@ -13,7 +13,7 @@
   pre_tasks:
     - name: Show test environment
       ansible.builtin.debug:
-        msg: "Testing SMTP role on {{ ansible_distribution }} with null client mode (no SASL)"
+        msg: "Testing SMTP role on {{ ansible_facts.distribution }} with null client mode (no SASL)"
 
   tasks:
     - name: Include SMTP role

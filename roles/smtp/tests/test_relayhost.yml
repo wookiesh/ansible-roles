@@ -16,7 +16,7 @@
   pre_tasks:
     - name: Show test environment
       ansible.builtin.debug:
-        msg: "Testing SMTP role on {{ ansible_distribution }} with relay host mode (SASL enabled)"
+        msg: "Testing SMTP role on {{ ansible_facts.distribution }} with relay host mode (SASL enabled)"
 
   tasks:
     - name: Include SMTP role

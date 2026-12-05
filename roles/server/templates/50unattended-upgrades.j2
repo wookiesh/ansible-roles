@@ -1,5 +1,5 @@
 // Managed by Ansible - server role. Local edits will be overwritten.
-{% if ansible_distribution == 'Ubuntu' %}
+{% if ansible_facts.distribution == 'Ubuntu' %}
 // Automatically upgrade packages from these (origin:archive) pairs
 Unattended-Upgrade::Allowed-Origins {
 	"${distro_id}:${distro_codename}";

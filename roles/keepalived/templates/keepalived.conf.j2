@@ -17,7 +17,7 @@ global_defs {
     smtp_server {{ keepalived_email_smtp_server }}
     smtp_connect_timeout {{ keepalived_email_smtp_port }}
 {% if keepalived_email_smtp_tls %}
-    smtp_helo_name {{ ansible_fqdn }}
+    smtp_helo_name {{ ansible_facts.fqdn }}
 {% endif %}
 {% endif %}
 {% if keepalived_global_defs.max_auto_priority is defined %}

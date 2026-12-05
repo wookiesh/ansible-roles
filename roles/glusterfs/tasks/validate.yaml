@@ -63,17 +63,17 @@
 - name: Validate system requirements
   ansible.builtin.assert:
     that:
-      - ansible_os_family == "Debian"
-      - ansible_distribution_major_version | int >= 10
-      - ansible_memtotal_mb >= 2048
+      - ansible_facts.os_family == "Debian"
+      - ansible_facts.distribution_major_version | int >= 10
+      - ansible_facts.memtotal_mb >= 2048
       # The brick holds its data on the root filesystem unless it has a disk of its own.
       - >-
         (glusterfs_brick_require_own_fs | bool)
-        or (ansible_mounts | selectattr('mount', 'equalto', '/') | map(attribute='size_available') | first > 10737418240)
+        or (ansible_facts.mounts | selectattr('mount', 'equalto', '/') | map(attribute='size_available') | first > 10737418240)
     fail_msg: |
       ❌ System requirements not met:
-      - OS: {{ ansible_distribution }} {{ ansible_distribution_version }} (requires Debian 10+ or Ubuntu 20.04+)
-      - Memory: {{ ansible_memtotal_mb }}MB (requires minimum 2048MB)
+      - OS: {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }} (requires Debian 10+ or Ubuntu 20.04+)
+      - Memory: {{ ansible_facts.memtotal_mb }}MB (requires minimum 2048MB)
       - Disk space: Insufficient space on root partition (requires minimum 10GB)
     success_msg: "✅ System requirements validated"
 

@@ -9,7 +9,7 @@ append_dot_mydomain = yes
 alias_maps = hash:/etc/aliases
 alias_database = hash:/etc/aliases
 mynetworks = {{ smtp_mynetworks }}
-myhostname = {{ smtp_myhostname if smtp_myhostname | length > 0 else ansible_fqdn }}
+myhostname = {{ smtp_myhostname if smtp_myhostname | length > 0 else ansible_facts.fqdn }}
 myorigin = /etc/mailname
 inet_protocols = {{ smtp_inet_protocols }}
 

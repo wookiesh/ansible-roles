@@ -13,7 +13,7 @@ keepalived_service_state: "started"
 
 # Network configuration
 keepalived_interface: "eth0" # Interface to use for VRRP
-keepalived_router_id: "{{ inventory_hostname_short | default(ansible_hostname) }}"
+keepalived_router_id: "{{ inventory_hostname_short | default(ansible_facts.hostname) }}"
 keepalived_priority: 100 # Priority (higher = more preferred as master)
 
 # VRRP instance configuration
@@ -95,7 +95,7 @@ keepalived_stats_socket_timeout: 5
 
 # Email notifications (optional)
 keepalived_email_enabled: false
-keepalived_email_from: "keepalived@{{ ansible_domain }}"
+keepalived_email_from: "keepalived@{{ ansible_facts.domain }}"
 keepalived_email_to: []
 keepalived_email_smtp_server: "localhost"
 keepalived_email_smtp_port: 587

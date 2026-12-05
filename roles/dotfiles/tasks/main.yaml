@@ -31,22 +31,22 @@
 - name: Set OS-specific packages variable
   ansible.builtin.set_fact:
     _dotfiles_packages: "{{ dotfiles_packages_debian }}"
-  when: ansible_os_family == "Debian"
+  when: ansible_facts.os_family == "Debian"
 
 - name: Set OS-specific packages variable (RedHat)
   ansible.builtin.set_fact:
     _dotfiles_packages: "{{ dotfiles_packages_redhat }}"
-  when: ansible_os_family == "RedHat"
+  when: ansible_facts.os_family == "RedHat"
 
 - name: Set OS-specific packages variable (Arch)
   ansible.builtin.set_fact:
     _dotfiles_packages: "{{ dotfiles_packages_arch }}"
-  when: ansible_os_family == "Archlinux"
+  when: ansible_facts.os_family == "Archlinux"
 
 - name: Set OS-specific packages variable (Darwin)
   ansible.builtin.set_fact:
     _dotfiles_packages: "{{ dotfiles_packages_darwin }}"
-  when: ansible_os_family == "Darwin"
+  when: ansible_facts.os_family == "Darwin"
 
 - name: Ensure required packages are installed
   ansible.builtin.package:

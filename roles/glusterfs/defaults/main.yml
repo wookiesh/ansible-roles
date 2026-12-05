@@ -13,7 +13,7 @@ glusterfs_mount_dir: "/mnt/glusterfs"
 glusterfs_replica_count: 3  # Default, will be overridden in tasks
 
 # Network settings
-glusterfs_bind_interface: "{{ ansible_default_ipv4.interface }}"
+glusterfs_bind_interface: "{{ ansible_facts.default_ipv4.interface }}"
 # glusterfs_bind_address will be set in validate.yaml
 
 # Performance tuning

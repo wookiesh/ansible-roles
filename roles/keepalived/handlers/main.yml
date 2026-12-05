@@ -45,14 +45,14 @@
     name: NetworkManager
     state: restarted
   become: true
-  when: ansible_os_family == "RedHat" and "'NetworkManager' in ansible_facts.services"
+  when: ansible_facts.os_family == "RedHat" and "'NetworkManager' in ansible_facts.services"
 
 - name: Restart networking
   ansible.builtin.systemd:
     name: networking
     state: restarted
   become: true
-  when: ansible_os_family == "Debian" and "'networking' in ansible_facts.services"
+  when: ansible_facts.os_family == "Debian" and "'networking' in ansible_facts.services"
 
 - name: Reload sysctl
   ansible.builtin.command:
@@ -65,14 +65,14 @@
     name: firewalld
     state: restarted
   become: true
-  when: ansible_os_family == "RedHat" and "'firewalld' in ansible_facts.services"
+  when: ansible_facts.os_family == "RedHat" and "'firewalld' in ansible_facts.services"
 
 - name: Reload ufw
   ansible.builtin.command:
     cmd: "ufw --reload"
   become: true
   changed_when: false
-  when: ansible_os_family == "Debian" and "'ufw' in ansible_facts.packages"
+  when: ansible_facts.os_family == "Debian" and "'ufw' in ansible_facts.packages"
 
 - name: Flush ip routes
   ansible.builtin.command:
@@ -83,12 +83,12 @@
 - name: Send notification email
   community.general.mail:
     to: "{{ item }}"
-    subject: "Keepalived Notification - {{ ansible_fqdn }}"
+    subject: "Keepalived Notification - {{ ansible_facts.fqdn }}"
     body: |
-      Keepalived state change detected on {{ ansible_fqdn }}
+      Keepalived state change detected on {{ ansible_facts.fqdn }}
 
-      Host: {{ ansible_fqdn }}
-      Timestamp: {{ ansible_date_time.iso8601 }}
+      Host: {{ ansible_facts.fqdn }}
+      Timestamp: {{ ansible_facts.date_time.iso8601 }}
       Service: {{ keepalived_service_name }}
 
       This is an automated notification from Ansible.
@@ -114,20 +114,20 @@
 - name: Reload nftables
   ansible.builtin.command:
     cmd: nft --file /etc/nftables.d/keepalived-vrrp.nft
-  when: ansible_distribution == "Ubuntu" and ansible_distribution_version is version('24.04', '>=')
+  when: ansible_facts.distribution == "Ubuntu" and ansible_facts.distribution_version is version('24.04', '>=')
   changed_when: false
   listen: "reload nftables"
 
 - name: Reload iptables
   ansible.builtin.command:
     cmd: iptables-restore < /etc/iptables/rules.v4
-  when: ansible_distribution == "Ubuntu" and ansible_distribution_version is version('24.04', '<')
+  when: ansible_facts.distribution == "Ubuntu" and ansible_facts.distribution_version is version('24.04', '<')
   changed_when: false
   listen: "reload iptables"
 
 - name: Reload iptables-legacy
   ansible.builtin.command:
     cmd: iptables-legacy-restore < /etc/iptables/rules.v4
-  when: ansible_distribution == "Ubuntu" and ansible_distribution_version is version('24.04', '>=')
+  when: ansible_facts.distribution == "Ubuntu" and ansible_facts.distribution_version is version('24.04', '>=')
   changed_when: false
   listen: "reload iptables"

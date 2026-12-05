@@ -71,7 +71,7 @@
 
     - name: Allow NAT for exit node (nftables)
       ansible.builtin.command: >-
-        nft add rule inet nat POSTROUTING oifname {{ ansible_default_ipv4.interface }}
+        nft add rule inet nat POSTROUTING oifname {{ ansible_facts.default_ipv4.interface }}
         saddr {{ tailscale_snat_subnet }} masquerade comment "Tailscale exit node NAT"
       when: ansible_facts.packages['nftables'] is defined
       changed_when: true
@@ -81,7 +81,7 @@
       ansible.builtin.iptables:
         table: nat
         chain: POSTROUTING
-        out_interface: "{{ ansible_default_ipv4.interface }}"
+        out_interface: "{{ ansible_facts.default_ipv4.interface }}"
         jump: MASQUERADE
         source: "{{ tailscale_snat_subnet }}"
         comment: "Tailscale exit node NAT"
