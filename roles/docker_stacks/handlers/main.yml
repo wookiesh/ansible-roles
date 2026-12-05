@@ -18,21 +18,21 @@
 
 - name: Prune Docker images
   ansible.builtin.command: docker image prune -f
-  register: docker_prune_images
-  changed_when: "'Total reclaimed space' in docker_prune_images.stdout"
+  register: docker_stacks_prune_images
+  changed_when: "'Total reclaimed space' in docker_stacks_prune_images.stdout"
   listen: prune_docker_images
   when: docker_stacks_enabled | default(false)
 
 - name: Prune Docker volumes
   ansible.builtin.command: docker volume prune -f
-  register: docker_prune_volumes
-  changed_when: "'Total reclaimed space' in docker_prune_volumes.stdout"
+  register: docker_stacks_prune_volumes
+  changed_when: "'Total reclaimed space' in docker_stacks_prune_volumes.stdout"
   listen: prune_docker_volumes
   when: docker_stacks_enabled | default(false)
 
 - name: Clean up orphan containers
   ansible.builtin.command: docker container prune -f
-  register: docker_prune_containers
-  changed_when: "'Total reclaimed space' in docker_prune_containers.stdout"
+  register: docker_stacks_prune_containers
+  changed_when: "'Total reclaimed space' in docker_stacks_prune_containers.stdout"
   listen: cleanup_orphan_containers
   when: docker_stacks_enabled | default(false)

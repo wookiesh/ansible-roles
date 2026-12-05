@@ -33,12 +33,12 @@
   post_tasks:
     - name: Verify GlusterFS is installed
       ansible.builtin.command: gluster --version
-      register: gluster_version
+      register: glusterfs_test_gluster_version
       changed_when: false
-      failed_when: gluster_version.rc != 0
+      failed_when: glusterfs_test_gluster_version.rc != 0
 
     - name: Verify glusterd service is active
       ansible.builtin.systemd:
         name: glusterd
-      register: gluster_service
-      failed_when: gluster_service.status.ActiveState != "active"
+      register: glusterfs_test_gluster_service
+      failed_when: glusterfs_test_gluster_service.status.ActiveState != "active"

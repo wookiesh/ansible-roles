@@ -8,7 +8,7 @@
     docker_host_version: "latest"
     docker_host_auto_update: false
     docker_host_skip_update_if_running: true
-    docker_host_user: "{{ ansible_user_id }}"
+    docker_host_user: "{{ ansible_facts.user_id }}"
     docker_host_add_user_to_group: true
 
   tasks:
@@ -19,21 +19,21 @@
   post_tasks:
     - name: Verify Docker is installed
       ansible.builtin.command: docker --version
-      register: docker_version
+      register: docker_host_test_docker_version
       changed_when: false
-      failed_when: docker_version.rc != 0
+      failed_when: docker_host_test_docker_version.rc != 0
 
     - name: Verify Docker service is active
       ansible.builtin.systemd:
         name: docker
-      register: docker_service
-      failed_when: docker_service.status.ActiveState != "active"
+      register: docker_host_test_docker_service
+      failed_when: docker_host_test_docker_service.status.ActiveState != "active"
 
     - name: Verify user is in docker group
-      ansible.builtin.command: groups "{{ ansible_user_id }}"
-      register: user_groups
+      ansible.builtin.command: groups "{{ ansible_facts.user_id }}"
+      register: docker_host_test_user_groups
       changed_when: false
-      failed_when: "'docker' not in user_groups.stdout"
+      failed_when: "'docker' not in docker_host_test_user_groups.stdout"
 
     - name: Verify Docker works
       ansible.builtin.command: docker run --rm hello-world

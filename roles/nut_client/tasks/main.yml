@@ -46,12 +46,13 @@
   when: nut_client_mask_server
   register: nut_client_server_mask
 
-- name: Reload systemd after masking nut-server
+# Inline rather than handlers: both must take effect before the monitor starts below.
+- name: Reload systemd after masking nut-server  # noqa: no-handler
   ansible.builtin.systemd:
     daemon_reload: true
   when: nut_client_server_mask is changed
 
-- name: Reset the failed state of nut-server.service
+- name: Reset the failed state of nut-server.service  # noqa: no-handler
   ansible.builtin.command:
     cmd: systemctl reset-failed nut-server.service
   changed_when: false

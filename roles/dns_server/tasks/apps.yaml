@@ -21,7 +21,7 @@
           user: admin
           pass: "{{ dns_server_admin_password }}"
         return_content: true
-      register: _technitium_auth
+      register: dns_server__technitium_auth
       no_log: true
 
     - name: Get installed apps
@@ -31,9 +31,9 @@
         method: GET
         body_format: form-urlencoded
         body:
-          token: "{{ _technitium_auth.json.token }}"
+          token: "{{ dns_server__technitium_auth.json.token }}"
         return_content: true
-      register: _installed_apps
+      register: dns_server__installed_apps
       no_log: true
 
     - name: Download app zip on controller
@@ -43,7 +43,7 @@
         mode: "0644"
       delegate_to: localhost
       run_once: true
-      when: item.name not in (_installed_apps.json.response | default([]))
+      when: item.name not in (dns_server__installed_apps.json.response | default([]))
       loop: "{{ dns_server_apps }}"
       loop_control:
         label: "{{ item.name }}"
@@ -53,7 +53,7 @@
         src: "/tmp/technitium_app_{{ item.name | regex_replace('[^a-zA-Z0-9]', '_') }}.zip"
         dest: "/tmp/technitium_app_{{ item.name | regex_replace('[^a-zA-Z0-9]', '_') }}.zip"
         mode: "0644"
-      when: item.name not in (_installed_apps.json.response | default([]))
+      when: item.name not in (dns_server__installed_apps.json.response | default([]))
       loop: "{{ dns_server_apps }}"
       loop_control:
         label: "{{ item.name }}"
@@ -64,13 +64,13 @@
         cmd: >-
           curl -s
           -F "zipFile=@/tmp/technitium_app_{{ item.name | regex_replace('[^a-zA-Z0-9]', '_') }}.zip;type=application/zip"
-          "http://localhost:{{ dns_server_ui_port }}/api/apps/install?token={{ _technitium_auth.json.token }}&name={{ item.name | urlencode }}"
-      register: _install_result
-      changed_when: (_install_result.stdout | from_json).status == 'ok'
+          "http://localhost:{{ dns_server_ui_port }}/api/apps/install?token={{ dns_server__technitium_auth.json.token }}&name={{ item.name | urlencode }}"
+      register: dns_server__install_result
+      changed_when: (dns_server__install_result.stdout | from_json).status == 'ok'
       failed_when:
-        - _install_result.rc != 0 or (_install_result.stdout | from_json).status == 'error'
-        - "'already exists' not in (_install_result.stdout | from_json).errorMessage | default('')"
-      when: item.name not in (_installed_apps.json.response | map(attribute='name') | list | default([]))
+        - dns_server__install_result.rc != 0 or (dns_server__install_result.stdout | from_json).status == 'error'
+        - "'already exists' not in (dns_server__install_result.stdout | from_json).errorMessage | default('')"
+      when: item.name not in (dns_server__installed_apps.json.response | map(attribute='name') | list | default([]))
       loop: "{{ dns_server_apps }}"
       loop_control:
         label: "{{ item.name }}"

@@ -10,4 +10,5 @@
 - name: Run TLS reload commands
   ansible.builtin.command: "{{ item }}"
   become: true
+  changed_when: true
   loop: "{{ tls_certificate_reload_commands }}"

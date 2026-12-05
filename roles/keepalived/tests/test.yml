@@ -35,18 +35,18 @@
   pre_tasks:
     - name: Check network interface exists
       ansible.builtin.command: "ip link show {{ keepalived_interface }}"
-      register: interface_check
+      register: keepalived_test_interface_check
       failed_when: false
       changed_when: false
 
     - name: Create dummy interface for testing
       ansible.builtin.command: "ip link add {{ keepalived_interface }} type dummy"
-      when: interface_check.rc != 0
+      when: keepalived_test_interface_check.rc != 0
       changed_when: true
 
     - name: Bring dummy interface up
       ansible.builtin.command: "ip link set {{ keepalived_interface }} up"
-      when: interface_check.rc != 0
+      when: keepalived_test_interface_check.rc != 0
       changed_when: true
 
   tasks:
@@ -76,11 +76,11 @@
     - name: Verify custom script was deployed
       ansible.builtin.stat:
         path: "{{ keepalived_scripts_dir }}/test_health.sh"
-      register: test_script
-      failed_when: not test_script.stat.exists
+      register: keepalived_test_test_script
+      failed_when: not keepalived_test_test_script.stat.exists
 
     - name: Cleanup dummy interface
       ansible.builtin.command: "ip link del {{ keepalived_interface }}"
-      when: interface_check.rc != 0
+      when: keepalived_test_interface_check.rc != 0
       changed_when: false
       failed_when: false

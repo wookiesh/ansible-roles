@@ -19,20 +19,20 @@
         grep -E "(smtp_sasl_auth_enable|disable_vrfy_command|smtpd_helo_required)" /etc/postfix/main.cf
       args:
         executable: /bin/bash
-      register: boolean_check
+      register: smtp_test_boolean_check
       changed_when: false
 
     - name: Display boolean configuration
       ansible.builtin.debug:
         msg: |
           Generated boolean values:
-          {{ boolean_check.stdout }}
+          {{ smtp_test_boolean_check.stdout }}
 
     - name: Verify boolean values are yes/no (not true/false)
       ansible.builtin.assert:
         that:
-          - "'true' not in boolean_check.stdout"
-          - "'false' not in boolean_check.stdout"
-          - "'yes' in boolean_check.stdout or 'no' in boolean_check.stdout"
+          - "'true' not in smtp_test_boolean_check.stdout"
+          - "'false' not in smtp_test_boolean_check.stdout"
+          - "'yes' in smtp_test_boolean_check.stdout or 'no' in smtp_test_boolean_check.stdout"
         fail_msg: "Boolean values should be 'yes' or 'no', not 'true' or 'false'"
         success_msg: "✅ Boolean values correctly formatted as 'yes'/'no'"

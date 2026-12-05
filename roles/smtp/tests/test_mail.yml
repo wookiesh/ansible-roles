@@ -26,8 +26,8 @@
         to: "{{ test_mail_to }}"
         from_addr: "{{ test_mail_from }}"
         subject: "{{ test_mail_subject }}"
-      register: _mail_result
+      register: smtp_test_mail_result
 
     - name: Show result
       ansible.builtin.debug:
-        msg: "{{ _mail_result.msg }}"
+        msg: "{{ smtp_test_mail_result.msg }}"

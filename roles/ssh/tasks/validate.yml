@@ -16,30 +16,29 @@
   ansible.builtin.service_facts:
 
 - name: Check SSH socket activation (Ubuntu 22.10+ units)
-  ansible.builtin.command:
-    cmd: systemctl is-active ssh.socket
+  ansible.builtin.systemd:
+    name: ssh.socket
   register: ssh_socket_state
-  changed_when: false
   failed_when: false
   check_mode: false
-  when: ansible_os_family == 'Debian' and not ssh_pikvm_mode
+  when: ansible_facts.os_family == 'Debian' and not ssh_pikvm_mode
 
 - name: Verify SSH service is running (service or socket activation)
   ansible.builtin.assert:
     that:
       - >-
         ansible_facts.services[ssh_service_name].state | default('') == 'running'
-        or (ssh_socket_state.stdout | default('')) == 'active'
+        or (ssh_socket_state.status.ActiveState | default('')) == 'active'
     fail_msg: "SSH service (or its socket unit) is not running"
     success_msg: "SSH service is running correctly"
   vars:
-    ssh_service_name: "{{ 'ssh' if ansible_os_family == 'Debian' else 'sshd' }}"
+    ssh_service_name: "{{ 'ssh' if ansible_facts.os_family == 'Debian' else 'sshd' }}"
   when: not ssh_pikvm_mode
 
 - name: Test SSH port connectivity
   ansible.builtin.wait_for:
     port: "{{ ssh_port }}"
-    host: "{{ ansible_host | default(ansible_default_ipv4.address) }}"
+    host: "{{ ansible_host | default(ansible_facts.default_ipv4.address) }}"
     timeout: 10
   delegate_to: localhost
   become: false

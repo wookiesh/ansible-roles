@@ -17,22 +17,22 @@
     - name: Verify Postfix config exists
       ansible.builtin.stat:
         path: /etc/postfix/main.cf
-      register: postfix_config
-      failed_when: not postfix_config.stat.exists
+      register: smtp_test_postfix_config
+      failed_when: not smtp_test_postfix_config.stat.exists
 
     - name: Verify Postfix service is active
       ansible.builtin.systemd:
         name: postfix
-      register: postfix_service
-      failed_when: postfix_service.status.ActiveState != "active"
+      register: smtp_test_postfix_service
+      failed_when: smtp_test_postfix_service.status.ActiveState != "active"
 
     - name: Verify null client configuration
       ansible.builtin.command: postconf relayhost inet_interfaces
-      register: postfix_settings
+      register: smtp_test_postfix_settings
       changed_when: false
       failed_when: >
-        '[relay.test.local]:25' not in postfix_settings.stdout or
-        'loopback-only' not in postfix_settings.stdout
+        '[relay.test.local]:25' not in smtp_test_postfix_settings.stdout or
+        'loopback-only' not in smtp_test_postfix_settings.stdout
 
     - name: Verify Postfix configuration syntax
       ansible.builtin.command: postfix check
