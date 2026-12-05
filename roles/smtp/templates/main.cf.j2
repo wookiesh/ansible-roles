@@ -13,10 +13,21 @@ myhostname = {{ smtp_myhostname if smtp_myhostname | length > 0 else ansible_fqd
 myorigin = /etc/mailname
 inet_protocols = {{ smtp_inet_protocols }}
 
-# Default destination settings (will be overridden by role-specific configuration)
+# Destination settings, rendered per mode so the template and the mode tasks agree
+{% if smtp_null_client_enabled %}
+mydestination =
+inet_interfaces = 127.0.0.1
+relayhost = [{{ smtp_relayhost }}]:{{ smtp_relayhost_port }}
+{% elif smtp_relayhost_enabled %}
+mydestination = $myhostname, localhost.$mydomain, localhost
+inet_interfaces = all
+relayhost = [{{ smtp_external_relayhost }}]:{{ smtp_external_relayhost_port }}
+relay_domains = {{ smtp_relay_domains | join(',') }}
+{% else %}
 mydestination = $myhostname, localhost.$mydomain, localhost
 inet_interfaces = all
 relayhost =
+{% endif %}
 
 # TLS Configuration
 smtp_use_tls = {{ 'yes' if smtp_use_tls else 'no' }}
@@ -47,9 +58,7 @@ smtpd_error_sleep_time = {{ smtp_error_sleep_time }}
 message_size_limit = {{ smtp_message_size_limit }}
 
 {% if smtp_relayhost_enabled %}
-# Relay Host Configuration
-# These settings will be applied by tasks/relayhost.yaml
-# relayhost, inet_interfaces, relay_domains set via lineinfile
+# Relay Host Configuration (tasks/relayhost.yaml enforces the same values)
 
 # Header rewriting maps for relay
 {% for config_file in smtp_relay_config_files_effective %}
@@ -77,18 +86,17 @@ smtpd_sasl_security_options = noanonymous, noplaintext
 smtpd_sasl_tls_security_options = noanonymous
 smtpd_sasl_type = cyrus
 
-# Default restrictions (will be overridden by tasks/relayhost.yaml)
-smtpd_client_restrictions = permit_mynetworks, reject_unauth_pipelining
-smtpd_helo_restrictions = permit_mynetworks, reject_invalid_helo_hostname
-smtpd_sender_restrictions = permit_mynetworks, reject_non_fqdn_sender
-smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination
-smtpd_recipient_restrictions = permit_mynetworks, reject_unauth_destination
+# Restrictions (tasks/relayhost.yaml enforces the same values)
+smtpd_client_restrictions = {{ smtp_relay_client_restrictions }}
+smtpd_helo_restrictions = {{ smtp_relay_helo_restrictions }}
+smtpd_sender_restrictions = {{ smtp_relay_sender_restrictions }}
+smtpd_relay_restrictions = {{ smtp_relay_relay_restrictions }}
+smtpd_recipient_restrictions = {{ smtp_relay_recipient_restrictions }}
 smtpd_data_restrictions = permit_mynetworks, reject_unauth_pipelining
 
 {% elif smtp_null_client_enabled %}
 # Null Client Configuration
-# These settings will be applied by tasks/null_client.yaml
-# relayhost, inet_interfaces, mydestination, local_transport set via lineinfile
+# tasks/null_client.yaml enforces the same values
 
 # Minimal configuration for null client
 local_transport = error: local delivery disabled

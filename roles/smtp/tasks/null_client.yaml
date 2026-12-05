@@ -3,7 +3,7 @@
   ansible.builtin.lineinfile:
     path: /etc/postfix/main.cf
     regexp: "^{{ item.key }}\\s*="
-    line: "{{ item.key }} = {{ item.value }}"
+    line: "{{ (item.key ~ ' = ' ~ item.value) | trim }}"
     state: present
     create: false
   loop:
@@ -34,7 +34,7 @@
   ansible.builtin.lineinfile:
     path: /etc/postfix/main.cf
     regexp: "^{{ item.key }}\\s*="
-    line: "{{ item.key }} = {{ item.value }}"
+    line: "{{ (item.key ~ ' = ' ~ item.value) | trim }}"
     state: "{{ 'present' if smtp_null_client_canonical_domains | length > 0 else 'absent' }}"
     create: false
   loop:
