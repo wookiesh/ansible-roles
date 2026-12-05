@@ -98,22 +98,19 @@
   register: docker_host_sdk_package_result
   failed_when: false
 
-- name: Upgrade Docker SDK for Python via pip (force upgrade)
+# The distro package can be older than community.docker needs; pip only acts
+# when the installed version does not satisfy the requirement.
+- name: Ensure a recent enough Docker SDK for Python via pip
   ansible.builtin.pip:
     name: "docker>=6.0.0"
     state: present
-    extra_args: --upgrade --break-system-packages
+  environment:
+    # Not extra_args: the pip module reports changed in check mode whenever
+    # extra_args is set.
+    PIP_BREAK_SYSTEM_PACKAGES: "1"
   become: true
   when: docker_host_pip_install_result is succeeded
   register: docker_host_sdk_upgrade_result
-
-- name: Install Docker SDK via pip as fallback
-  ansible.builtin.pip:
-    name: "docker>=6.0.0"
-    state: present
-  become: true
-  register: docker_host_sdk_pip_result
-  failed_when: false
 
 # Phase 4: Docker Swarm setup (only after Docker is fully stable)
 - name: Set Docker configuration completed flag
