@@ -1,0 +1,5 @@
+---
+# test_mail is a custom module shipped by the homelab inventory repo
+# (library/test_mail.py), used by roles/smtp/tests.
+mock_modules:
+  - test_mail
