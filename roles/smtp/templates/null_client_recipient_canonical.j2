@@ -1,0 +1,15 @@
+# Managed by Ansible - recipient_canonical_maps for null client mode.
+# Recognizes the same zone suffixes as sender_canonical
+# (smtp_null_client_canonical_domains) but always rewrites the recipient
+# into smtp_null_client_recipient_domain, regardless of which zone matched.
+#
+# Unlike the sender side, a recipient address must actually be receivable —
+# folding it into whichever zone the host happens to be in is wrong if that
+# zone has no real inbound mail route. This bit us for real: ops.ana.lu has
+# no MX and nothing listening on port 25 at its A record, so mail addressed
+# to <anything>@ops.ana.lu fails exactly like the original bug this feature
+# fixes. Only smtp_null_client_recipient_domain is guaranteed deliverable
+# (verify with `dig MX` before changing it) — everything funnels there.
+{% for domain in smtp_null_client_canonical_domains %}
+/^(.*)@(.*)\.{{ domain | replace('.', '\\.') }}$/ $1.$2@{{ smtp_null_client_recipient_domain }}
+{% endfor %}

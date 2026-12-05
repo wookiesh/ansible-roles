@@ -1,0 +1,11 @@
+# Managed by Ansible - sender_canonical_maps for null client mode.
+# Rewrites <user>@<label>.<domain> -> <user>.<label>@<domain> for each
+# configured domain, most-specific first (regexp maps are first-match-wins).
+# Unlike recipient_canonical (see null_client_recipient_canonical.j2), the
+# sender address doesn't need to be receivable — it's just an identity — so
+# each zone is folded into its own validated-sender domain rather than a
+# single deliverable one. See smtp_null_client_canonical_domains in
+# defaults/main.yml.
+{% for domain in smtp_null_client_canonical_domains %}
+/^(.*)@(.*)\.{{ domain | replace('.', '\\.') }}$/ $1.$2@{{ domain }}
+{% endfor %}

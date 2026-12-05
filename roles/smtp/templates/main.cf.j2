@@ -94,6 +94,14 @@ smtpd_data_restrictions = permit_mynetworks, reject_unauth_pipelining
 local_transport = error: local delivery disabled
 local_recipient_maps =
 
+{% if smtp_null_client_canonical_domains | length > 0 %}
+# Canonical address rewriting — folds this host's own FQDN-addressed local
+# mail (e.g. cron's root@$myorigin) into a deliverable domain before handoff
+# to the relay. Maps deployed/removed by tasks/null_client.yaml.
+sender_canonical_maps = regexp:/etc/postfix/sender_canonical
+recipient_canonical_maps = regexp:/etc/postfix/recipient_canonical
+{% endif %}
+
 {% elif smtp_multi_relay_enabled %}
 # Multi-Relay Configuration (sender-dependent routing to multiple relays)
 # Per-domain mapping (sender_relay/sasl_passwd/sender_access) applied by tasks/multi_relay.yaml

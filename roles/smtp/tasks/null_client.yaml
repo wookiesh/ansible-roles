@@ -15,6 +15,34 @@
   become: true
   notify: Restart postfix
 
+- name: Deploy null client canonical address maps
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  loop:
+    - { src: "null_client_sender_canonical.j2", dest: "/etc/postfix/sender_canonical" }
+    - { src: "null_client_recipient_canonical.j2", dest: "/etc/postfix/recipient_canonical" }
+  become: true
+  when: smtp_null_client_canonical_domains | length > 0
+  notify: Restart postfix
+
+- name: Wire up null client canonical address maps
+  ansible.builtin.lineinfile:
+    path: /etc/postfix/main.cf
+    regexp: "^{{ item.key }}\\s*="
+    line: "{{ item.key }} = {{ item.value }}"
+    state: "{{ 'present' if smtp_null_client_canonical_domains | length > 0 else 'absent' }}"
+    create: false
+  loop:
+    - { key: "sender_canonical_maps", value: "regexp:/etc/postfix/sender_canonical" }
+    - { key: "recipient_canonical_maps", value: "regexp:/etc/postfix/recipient_canonical" }
+  become: true
+  notify: Restart postfix
+
 - name: Disable unnecessary services for null client
   ansible.builtin.lineinfile:
     path: /etc/postfix/master.cf

@@ -19,7 +19,7 @@ smtp_soft_error_limit: 10 # Postfix default
 
 # Explicit myhostname override. Leave empty to keep the previous behavior
 # (falls back to ansible_fqdn). Set this for any host where the hostname
-# MUST be correct and stable regardless of local DNS/hosts-file state —
+# MUST be correct and stable regardless of local DNS/hosts-file state,
 # auto-detection silently produces a wrong-but-plausible value if /etc/hosts
 # or DNS is misconfigured, which is easy to miss (e.g. it broke EHLO
 # identity on a production relay for months before being noticed).
@@ -30,13 +30,46 @@ smtp_null_client_enabled: false
 smtp_relayhost: "" # Required if null_client_enabled
 smtp_relayhost_port: 25
 
+# Rewrites local system mail (e.g. cron's root@$myorigin, where $myorigin is
+# this host's own FQDN) into a deliverable address before handoff to the
+# relay. Without this, a null client's own hostname ends up as the envelope
+# recipient/sender domain, which the relay has no route for, Postfix then
+# tries to connect back to the *originating host* on port 25 to deliver it,
+# fails, and retries for up to maximal_queue_lifetime before silently
+# bouncing (found via IT-11423 investigation: ana-app-gitlab.ana.lu's cron
+# root-mail was doing exactly this, 2700+ failed attempts in three weeks of
+# logs).
+#
+# Recognizes <user>@<label>.<domain> for each domain in this list (most
+# specific first, regexp maps are first-match-wins, e.g. "ops.ana.lu"
+# before "ana.lu" so hosts in that zone match it rather than falling through
+# to the general catch-all) and rewrites to <user>.<label>@<domain>, i.e.
+# each zone is folded into its own identity. This is used for the SENDER
+# address only, where "deliverable" doesn't matter, it's just an outbound
+# identity, so every domain here only needs to be a validated sender domain
+# on whatever the relay forwards to (e.g. validated in Mailjet).
+# Empty (default) = disabled, no behavior change.
+smtp_null_client_canonical_domains: []
+
+# The single domain the RECIPIENT side (smtp_null_client_canonical_domains
+# matches recognized) always folds into, regardless of which zone matched,
+# see null_client_recipient_canonical.j2. Unlike the sender, a recipient
+# address must actually be receivable: folding it into the host's own zone
+# domain is wrong if that zone has no real inbound mail route. This is not
+# hypothetical, ops.ana.lu (one of the validated Mailjet sender domains
+# above) has no MX record and nothing listening on port 25 at its A record,
+# so mail addressed to it fails exactly like the bug this feature fixes.
+# Required (and must have a working MX) when smtp_null_client_canonical_domains
+# is non-empty; verify with `dig MX <domain>` before setting/changing this.
+smtp_null_client_recipient_domain: ""
+
 # Relay Host Configuration
 smtp_relayhost_enabled: false
 smtp_relay_domains: [] # Required if relayhost_enabled
 smtp_external_relayhost: ""
 smtp_external_relayhost_port: 587
 
-# Multi-Relay Configuration — sender-dependent routing to multiple external
+# Multi-Relay Configuration, sender-dependent routing to multiple external
 # relays (e.g. different sender domains going out via different providers),
 # each authenticated with its own SASL credentials. For a pure send-only
 # smart-host relay serving several independent domains/partners. See the
@@ -51,12 +84,19 @@ smtp_multi_relay_enabled: false
 #     - { domain: "partner.example", relayhost: "[203.0.113.9]:587" }
 smtp_relay_domain_map: []
 
-# SASL credentials keyed by relayhost string — must match the relayhost
+# SASL credentials keyed by relayhost string, must match the relayhost
 # values used in smtp_relay_domain_map exactly (brackets/port included).
 # Source real values from vault; never commit plaintext.
 #   smtp_relay_credentials:
 #     "smtp.provider.com": { user: "...", password: "{{ vault_... }}" }
 smtp_relay_credentials: {}
+
+# Relayhost for the NULL sender (<>), i.e. the DSNs/bounces Postfix generates
+# itself. Routing is sender-based and "<>" matches no @domain entry, so
+# without this such mail falls through to direct MX delivery on port 25
+# (blocked by upstream filtering, retried until maximal_queue_lifetime).
+# Must be a key of smtp_relay_credentials. Empty = no "<>" entry (old behavior).
+smtp_null_sender_relayhost: ""
 
 # Security & TLS Configuration
 smtp_use_tls: true
@@ -65,14 +105,14 @@ smtp_sasl_auth_enable: false
 smtp_sasl_security_options: "noanonymous"
 smtp_sasl_tls_security_options: "noanonymous,noplaintext"
 smtp_sasl_password_maps: "hash:/etc/postfix/sasl_passwd"
-smtp_sasl_mechanism_filter: "" # e.g. "plain" — empty means Postfix tries all mechanisms (its own default)
+smtp_sasl_mechanism_filter: "" # e.g. "plain", empty means Postfix tries all mechanisms (its own default)
 
 # Authentication (should use vault variables in production)
 smtp_sasl_user: "{{ vault_smtp_sasl_user | default('') }}"
 smtp_sasl_password: "{{ vault_smtp_sasl_password | default('') }}"
 
 # TLS Protocol Settings
-smtp_tls_mandatory_protocols: "!SSLv2, !SSLv3, !TLSv1, !TLSv1.1, TLSv1.2, TLSv1.3"
+smtp_tls_mandatory_protocols: "!SSLv2!SSLv3!TLSv1!TLSv1.1, TLSv1.2, TLSv1.3"
 smtp_tls_mandatory_ciphers: "high"
 
 # Certificate presented to clients connecting to the relay (smtpd side).
@@ -102,7 +142,7 @@ smtp_message_size_limit: 26214400 # 25MB
 
 # Postfix Prometheus exporter (opt-in, independent of the mode above).
 # Installs prometheus-postfix-exporter and points it at a private rsyslog-fed
-# log file rather than the package's systemd/journal default — see
+# log file rather than the package's systemd/journal default, see
 # tasks/exporter.yaml for why the journal-based default doesn't work here.
 smtp_exporter_enabled: false
 

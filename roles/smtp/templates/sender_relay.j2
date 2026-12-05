@@ -1,6 +1,11 @@
-# Managed by Ansible — sender domain to relayhost mapping.
-# Source of truth: smtp_relay_domain_map. Do not edit by hand — see
+# Managed by Ansible, sender domain to relayhost mapping.
+# Source of truth: smtp_relay_domain_map. Do not edit by hand, see
 # tasks/multi_relay.yaml and the role README's "Multi-Relay Mode" section.
 {% for entry in smtp_relay_domain_map %}
 @{{ entry.domain }} {{ entry.relayhost }}
 {% endfor %}
+{% if smtp_null_sender_relayhost | length > 0 %}
+# Null sender (bounces/DSNs generated locally). Looked up via
+# empty_address_relayhost_maps_lookup_key, default "<>".
+<> {{ smtp_null_sender_relayhost }}
+{% endif %}
