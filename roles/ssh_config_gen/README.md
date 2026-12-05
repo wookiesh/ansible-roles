@@ -68,8 +68,8 @@ host key may change depending on which node currently holds the address.
 
 ## Known hosts
 
-Inventory hosts that have never been connected to will fail with `StrictHostKeyChecking yes`.
-Populate `~/.ssh/known_hosts` before first use:
+The default is `StrictHostKeyChecking accept-new`: an unknown host key is recorded on first connection, a changed key is still refused. Set `ssh_config_gen_strict_host_key_checking: "yes"` to refuse unknown hosts.
+To pre-populate `~/.ssh/known_hosts` (optional with `accept-new`):
 
 ```bash
 # Single host
@@ -111,7 +111,7 @@ admin_workstations:
 Include config.d/*
 
 Host *
-StrictHostKeyChecking yes
+StrictHostKeyChecking accept-new
 ServerAliveInterval 300
 ...
 AddKeysToAgent yes   # macOS only
