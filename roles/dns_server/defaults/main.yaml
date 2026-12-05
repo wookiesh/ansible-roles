@@ -1,5 +1,5 @@
 ---
-dns_server_image: "technitium/dns-server:15.2.0"
+dns_server_image: "technitium/dns-server:15.6.2"
 
 dns_server_install_dir: "{{ docker_host_services_root | default('/opt/docker') }}/technitium"
 dns_server_compose_file: "{{ dns_server_install_dir }}/compose.yaml"

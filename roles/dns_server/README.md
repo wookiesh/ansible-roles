@@ -16,7 +16,7 @@ Binds port 53 to `0.0.0.0` so the Keepalived VIP (secondary address) is also rea
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `dns_server_image` | `technitium/dns-server:15.2.0` | Image tag |
+| `dns_server_image` | `technitium/dns-server:15.6.2` | Image tag |
 | `dns_server_install_dir` | `{{ docker_host_services_root }}/technitium` | Install directory |
 | `dns_server_bind_ip` | `0.0.0.0` | IP to bind ports 53 and 853 on |
 | `dns_server_ui_port` | `5380` | Internal HTTP port for the management UI |
@@ -61,6 +61,9 @@ dns_server_zones:
     auto_a_records_from_groups:
       - swarm_infra
       - dns_servers
+    # Optional: exclude specific inventory hostnames from auto-generation
+    auto_a_records_exclude:
+      - pikvm
     # For Forwarder zones:
     forwarder: "9.9.9.9"
     dnssec_validation: true        # optional
@@ -71,7 +74,7 @@ dns_server_zones:
 
 Supported zone types: `Primary`, `Secondary`, `Stub`, `Forwarder`, `SecondaryForwarder`.
 
-**`auto_a_records_from_groups`**: for each group listed, an A record `hostname.zone` → `ansible_host` is created for every inventory host in that group. Keeps DNS in sync with `hosts.yaml` without duplicating IPs. Hosts without `ansible_host` or with `localhost` are skipped.
+**`auto_a_records_from_groups`**: for each group listed, an A record `hostname.zone` -> `ansible_host` is created for every inventory host in that group (deduplicated across overlapping groups). Keeps DNS in sync with `hosts.yaml` without duplicating IPs. Hosts without `ansible_host`, with `localhost`, listed in `auto_a_records_exclude`, or already defined as an explicit `A` or `CNAME` record in `records` are skipped.
 
 **PTR auto-creation**: every A record (static or from `auto_a_records_from_groups`) automatically creates its reverse PTR record and the corresponding reverse zone if it doesn't exist (`ptr: true`, `createPtrZone: true`). No need to define reverse zones manually.
 

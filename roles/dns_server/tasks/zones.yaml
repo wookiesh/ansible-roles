@@ -132,12 +132,17 @@
       ansible.builtin.set_fact:
         dns_server__auto_a_records: >-
           {%- set records = [] -%}
+          {%- set seen = [] -%}
           {%- for zone in dns_server_zones -%}
             {%- if zone.auto_a_records_from_groups is defined -%}
+              {%- set excluded = zone.auto_a_records_exclude | default([]) -%}
+              {%- set explicit_names = zone.records | default([]) | selectattr('type', 'in', ['A', 'CNAME']) | map(attribute='name') | list -%}
               {%- for group_name in zone.auto_a_records_from_groups -%}
                 {%- for hostname in groups[group_name] | default([]) -%}
+                  {%- set key = zone.name ~ ':' ~ hostname -%}
                   {%- set ip = hostvars[hostname].ansible_host | default('') | string -%}
-                  {%- if ip and ip != 'localhost' and '.' in ip -%}
+                  {%- if ip and ip != 'localhost' and '.' in ip and hostname not in excluded and hostname not in explicit_names and key not in seen -%}
+                    {%- set _ = seen.append(key) -%}
                     {%- set _ = records.append({'zone': zone.name, 'name': hostname, 'ip': ip}) -%}
                   {%- endif -%}
                 {%- endfor -%}
