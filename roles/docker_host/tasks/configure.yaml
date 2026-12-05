@@ -6,15 +6,31 @@
     mode: "0755"
   become: true
 
+- name: Read the current Docker daemon config
+  ansible.builtin.slurp:
+    src: /etc/docker/daemon.json
+  become: true
+  register: docker_host_daemon_json_current
+  failed_when: false
+
+# Compare parsed JSON, not text: other tools (e.g. Mailcow's ipv6 controller)
+# rewrite daemon.json with their own formatting, and a rewrite restarts Docker.
 - name: Configure Docker daemon
   ansible.builtin.copy:
-    content: "{{ docker_host_daemon_config | combine(docker_host_daemon_json) | to_nice_json }}"
+    content: "{{ docker_host_daemon_desired | to_nice_json }}"
     dest: /etc/docker/daemon.json
     mode: "0644"
     backup: true
   become: true
   register: docker_host_daemon_json_result
-  when: docker_host_daemon_config is defined or docker_host_daemon_json is defined
+  vars:
+    docker_host_daemon_desired: "{{ docker_host_daemon_config | default({}) | combine(docker_host_daemon_json | default({})) }}"
+    docker_host_daemon_existing: >-
+      {{ (docker_host_daemon_json_current.content | b64decode | from_json)
+         if docker_host_daemon_json_current.content is defined else {} }}
+  when:
+    - docker_host_daemon_config is defined or docker_host_daemon_json is defined
+    - docker_host_daemon_existing != docker_host_daemon_desired
 
 - name: Create Docker systemd override directory
   ansible.builtin.file:
