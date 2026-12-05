@@ -13,20 +13,25 @@
     - name: Get current Postfix virtual_alias_maps
       ansible.builtin.command:
         cmd: "docker exec mailcowdockerized-postfix-mailcow-1 postconf -h virtual_alias_maps"
-      register: _current_vam
+      register: mailcow__current_vam
       changed_when: false
+      check_mode: false  # read-only, needed for an accurate --check diff
 
     - name: "Build sql-only alias maps (strip any existing regexp: entries)"
       ansible.builtin.set_fact:
-        _sql_alias_maps: >-
-          {{ _current_vam.stdout.split(',')
+        mailcow__sql_alias_maps: >-
+          {{ mailcow__current_vam.stdout.split(',')
              | map('trim')
              | reject('match', '^regexp:')
              | join(', ') }}
 
+    # The Mailcow postfix container appends "myhostname = $MAILCOW_HOSTNAME" to
+    # extra.cf at start when it is missing, so keep it here to stay idempotent.
     - name: Deploy Postfix extra.cf with regexp map prepended
       ansible.builtin.copy:
-        content: "virtual_alias_maps = regexp:/opt/postfix/conf/aliases-regexp, {{ _sql_alias_maps }}\n"
+        content: |
+          myhostname = {{ mailcow_hostname }}
+          virtual_alias_maps = regexp:/opt/postfix/conf/aliases-regexp, {{ mailcow__sql_alias_maps }}
         dest: "{{ mailcow_install_dir }}/data/conf/postfix/extra.cf"
         mode: "0644"
       notify: Restart postfix-mailcow
