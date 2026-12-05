@@ -3,12 +3,14 @@
   when: dns_server_apps | length > 0
   block:
     - name: Wait for Technitium API to be ready
+      check_mode: false  # read-only, needed for --check
       ansible.builtin.wait_for:
         host: 127.0.0.1
         port: "{{ dns_server_ui_port }}"
         timeout: 60
 
     - name: Authenticate to Technitium API
+      check_mode: false  # read-only, needed for --check
       ansible.builtin.uri:
         url: "http://localhost:{{ dns_server_ui_port }}/api/user/login"
         method: GET
@@ -21,6 +23,7 @@
       no_log: true
 
     - name: Get installed apps
+      check_mode: false  # read-only, needed for --check
       ansible.builtin.uri:
         url: "http://localhost:{{ dns_server_ui_port }}/api/apps/list"
         method: GET

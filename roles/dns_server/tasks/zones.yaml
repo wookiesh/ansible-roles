@@ -6,12 +6,14 @@
     dns_server__primary_node_ip: "{{ hostvars[groups[dns_server_group_name][0]].ansible_host }}"
   block:
     - name: Wait for Technitium API to be ready
+      check_mode: false  # read-only, needed for --check
       ansible.builtin.wait_for:
         host: 127.0.0.1
         port: "{{ dns_server_ui_port }}"
         timeout: 60
 
     - name: Authenticate to Technitium API
+      check_mode: false  # read-only, needed for --check
       ansible.builtin.uri:
         url: "http://localhost:{{ dns_server_ui_port }}/api/user/login"
         method: GET
@@ -169,6 +171,7 @@
         label: "{{ item.name }}.{{ item.zone }} A {{ item.ip }}"
 
     - name: Authenticate to primary Technitium API
+      check_mode: false  # read-only, needed for --check
       ansible.builtin.uri:
         url: "http://localhost:{{ dns_server_ui_port }}/api/user/login"
         method: GET
@@ -183,6 +186,7 @@
       when: not (dns_server__is_primary | bool)
 
     - name: List all Primary zones on primary node
+      check_mode: false  # read-only, needed for --check
       ansible.builtin.uri:
         url: "http://localhost:{{ dns_server_ui_port }}/api/zones/list"
         method: GET
