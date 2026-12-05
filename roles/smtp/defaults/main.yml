@@ -119,8 +119,21 @@ smtp_tls_mandatory_ciphers: "high"
 # The snakeoil pair is self-signed: clients that verify (Uptime Kuma, apps
 # with strict TLS) reject it, so point these at a real certificate. On a
 # Proxmox node, its ACME-managed pveproxy pair works and renews itself.
-smtp_smtpd_tls_cert_file: /etc/ssl/certs/ssl-cert-snakeoil.pem
-smtp_smtpd_tls_key_file: /etc/ssl/private/ssl-cert-snakeoil.key
+smtp_smtpd_tls_cert_file: >-
+  {{ '/etc/letsencrypt/live/' ~ smtp_acme_domain ~ '/fullchain.pem'
+     if smtp_acme_enabled | bool else '/etc/ssl/certs/ssl-cert-snakeoil.pem' }}
+smtp_smtpd_tls_key_file: >-
+  {{ '/etc/letsencrypt/live/' ~ smtp_acme_domain ~ '/privkey.pem'
+     if smtp_acme_enabled | bool else '/etc/ssl/private/ssl-cert-snakeoil.key' }}
+
+# ACME certificate for the relay (any mode, meant for relay hosts): certbot
+# with the Cloudflare DNS-01 plugin, so the host needs no inbound port 80.
+# certbot.timer renews it and the deploy hook reloads Postfix. When enabled,
+# the smtpd certificate paths above default to the issued pair.
+smtp_acme_enabled: false
+smtp_acme_domain: "{{ smtp_myhostname if smtp_myhostname | length > 0 else ansible_fqdn }}"
+smtp_acme_email: ""
+smtp_acme_cloudflare_api_token: "{{ vault_cloudflare_dns_api_token | default('') }}"
 
 # System Aliases
 smtp_root_alias: "" # Optional: redirect root mail to an external address (e.g. admin@example.com)
@@ -147,6 +160,32 @@ smtp_message_size_limit: 26214400 # 25MB
 smtp_exporter_enabled: false
 
 # Relay Configuration Files
+# Relay mode smtpd restrictions. permit_sasl_authenticated stays in front so
+# that SASL clients keep relaying if smtpd SASL is configured later; today's
+# relay clients are LAN hosts sending unauthenticated mail to relay_domains
+# over mandatory TLS, gated by reverse DNS and sender checks.
+smtp_relay_client_restrictions: "permit_mynetworks, permit_sasl_authenticated, reject_unauth_pipelining, reject_unknown_client_hostname"
+smtp_relay_helo_restrictions: "permit_mynetworks, permit_sasl_authenticated, reject_invalid_helo_hostname, reject_non_fqdn_helo_hostname"
+smtp_relay_sender_restrictions: >-
+  permit_mynetworks, permit_sasl_authenticated,
+  {{ 'check_sender_access hash:/etc/postfix/sender_access,' if smtp_relay_sender_access | length > 0 else '' }}
+  reject_non_fqdn_sender, reject_unknown_sender_domain
+smtp_relay_relay_restrictions: "permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination"
+smtp_relay_recipient_restrictions: >-
+  permit_mynetworks, permit_sasl_authenticated, reject_non_fqdn_recipient,
+  reject_unknown_recipient_domain, reject_unauth_destination
+
+# hash:/etc/postfix/sender_access entries for relay mode, e.g.
+# ["lan.example.com OK"] to accept an internal sender domain that has no
+# public MX/A, which reject_unknown_sender_domain would otherwise refuse.
+smtp_relay_sender_access: []
+
+# Deploy header_checks (From:/To: rewriting of internal FQDN addresses).
+smtp_relay_header_checks_enabled: true
+smtp_relay_config_files_effective: >-
+  {{ smtp_relay_config_files if smtp_relay_header_checks_enabled | bool
+     else smtp_relay_config_files | rejectattr('dest', 'search', 'header_checks') | list }}
+
 smtp_relay_config_files:
   - src: "header_checks.j2"
     dest: "/etc/postfix/header_checks"

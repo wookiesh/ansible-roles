@@ -3,6 +3,7 @@
   ansible.builtin.assert:
     that:
       - smtp_enabled is boolean
+      - not (smtp_acme_enabled | bool) or (smtp_acme_email | length > 0 and smtp_acme_cloudflare_api_token | length > 0)
       - smtp_mailname is defined
       - smtp_mailname | length > 0
       - smtp_domain is defined
@@ -63,6 +64,12 @@
       Multi-relay: smtp_relay_domain_map must be non-empty, smtp_myhostname must be set explicitly,
         and every relayhost used in smtp_relay_domain_map must have a matching key in smtp_relay_credentials
     success_msg: "✅ SMTP variables validated successfully"
+
+- name: Include ACME certificate tasks
+  ansible.builtin.include_tasks: certificate.yaml
+  when: smtp_enabled and smtp_acme_enabled | bool
+  tags:
+    - smtp_certificate
 
 - name: Include installation tasks
   ansible.builtin.include_tasks: install.yaml

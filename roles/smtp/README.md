@@ -31,6 +31,15 @@ This role configures Postfix as either a null client or relay host following 202
 - `smtp_relay_domains`: List of domains to relay for (required if `smtp_relayhost_enabled`) (default: `[]`)
 - `smtp_external_relayhost`: External relay for outgoing mail (default: `""`)
 - `smtp_external_relayhost_port`: External relay port (default: `587`)
+- `smtp_relay_client_restrictions`, `smtp_relay_helo_restrictions`, `smtp_relay_sender_restrictions`, `smtp_relay_relay_restrictions`, `smtp_relay_recipient_restrictions`: smtpd restriction lists for relay mode. Defaults keep `permit_mynetworks, permit_sasl_authenticated` in front, then reverse-DNS, HELO, sender and destination checks
+- `smtp_relay_sender_access`: `hash:/etc/postfix/sender_access` entries, e.g. `["lan.example.com OK"]` to accept an internal sender domain without public MX/A that `reject_unknown_sender_domain` would refuse; adds `check_sender_access` to the sender restrictions when non-empty (default: `[]`)
+- `smtp_relay_header_checks_enabled`: deploy the `From:`/`To:` header rewriting map (default: `true`)
+
+### ACME certificate (relay hosts)
+- `smtp_acme_enabled`: obtain the smtpd certificate with certbot and the Cloudflare DNS-01 plugin, renewed by `certbot.timer`, deploy hook `postfix reload`; `smtp_smtpd_tls_cert_file`/`key_file` then default to the issued pair (default: `false`)
+- `smtp_acme_domain`: certificate name (default: `smtp_myhostname`, else `ansible_fqdn`)
+- `smtp_acme_email`: ACME account email, required when enabled (default: `""`)
+- `smtp_acme_cloudflare_api_token`: Zone:DNS:Edit token (default: `vault_cloudflare_dns_api_token`)
 
 ### Multi-Relay Configuration
 - `smtp_multi_relay_enabled`: Configure as a sender-dependent multi-relay smart-host (default: `false`)

@@ -52,7 +52,7 @@ message_size_limit = {{ smtp_message_size_limit }}
 # relayhost, inet_interfaces, relay_domains set via lineinfile
 
 # Header rewriting maps for relay
-{% for config_file in smtp_relay_config_files %}
+{% for config_file in smtp_relay_config_files_effective %}
 {% if 'header_checks' in config_file.dest %}
 header_checks = regexp:/etc/postfix/header_checks
 {% elif 'sender_canonical' in config_file.dest %}

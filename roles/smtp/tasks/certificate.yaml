@@ -1,0 +1,53 @@
+---
+# ACME certificate via certbot + Cloudflare DNS-01, see smtp_acme_* in
+# defaults/main.yml. Runs before the Postfix configuration so that the
+# certificate paths main.cf points at exist on the first run.
+- name: Install certbot and its Cloudflare DNS plugin
+  ansible.builtin.apt:
+    name:
+      - certbot
+      - python3-certbot-dns-cloudflare
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+
+- name: Write the Cloudflare credentials for certbot
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible - Cloudflare API token (Zone:DNS:Edit) for certbot
+      dns_cloudflare_api_token = {{ smtp_acme_cloudflare_api_token }}
+    dest: /etc/letsencrypt/cloudflare.ini
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  no_log: true
+
+- name: Obtain the relay certificate
+  ansible.builtin.command:
+    argv:
+      - certbot
+      - certonly
+      - --non-interactive
+      - --agree-tos
+      - --email
+      - "{{ smtp_acme_email }}"
+      - --dns-cloudflare
+      - --dns-cloudflare-credentials
+      - /etc/letsencrypt/cloudflare.ini
+      - --dns-cloudflare-propagation-seconds
+      - "30"
+      - --deploy-hook
+      - "postfix reload || true"
+      - -d
+      - "{{ smtp_acme_domain }}"
+    creates: "/etc/letsencrypt/live/{{ smtp_acme_domain }}/fullchain.pem"
+  become: true
+
+- name: Ensure the certbot renewal timer is enabled
+  ansible.builtin.systemd:
+    name: certbot.timer
+    enabled: true
+    state: started
+  become: true
