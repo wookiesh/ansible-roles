@@ -85,7 +85,18 @@
   ansible.builtin.include_tasks: backup.yaml
   when: dotfiles_backup_existing
 
+# Re-run the bootstrap only when the checked-out commit changes; the marker
+# records the commit it last ran for.
+- name: Read the last bootstrapped dotfiles commit
+  ansible.builtin.slurp:
+    src: "{{ dotfiles_user_home }}/.cache/dotfiles-bootstrapped"
+  register: dotfiles_bootstrap_marker
+  failed_when: false
+
 - name: Run dotfiles bootstrap script
+  when: >-
+    (dotfiles_bootstrap_marker.content | default('') | b64decode | trim)
+    != (dotfiles_clone.after | default('unknown'))
   ansible.builtin.shell:
     cmd: |
       set -e
@@ -97,8 +108,15 @@
         {{ dotfiles_bootstrap_script }} {{ 'dev' if dotfiles_bootstrap_dev else 'remote' }}
       fi
   register: dotfiles_bootstrap_output
-  changed_when: dotfiles_bootstrap_output.rc == 0 and ('Stowing' in dotfiles_bootstrap_output.stdout or 'Linking' in dotfiles_bootstrap_output.stdout)
+  changed_when: dotfiles_bootstrap_output.rc == 0
   failed_when: dotfiles_bootstrap_output.rc != 0
+
+- name: Record the bootstrapped dotfiles commit  # noqa: no-handler
+  ansible.builtin.copy:
+    content: "{{ dotfiles_clone.after | default('unknown') }}\n"
+    dest: "{{ dotfiles_user_home }}/.cache/dotfiles-bootstrapped"
+    mode: "0644"
+  when: dotfiles_bootstrap_output is changed
 
 - name: Display bootstrap output
   ansible.builtin.debug:
