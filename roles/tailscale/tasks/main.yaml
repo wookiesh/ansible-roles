@@ -228,17 +228,6 @@
     - tailscale_auth_method == 'oauth'
   notify: Restart Tailscale
 
-- name: Check if Tailscale networking needs reconfiguration
-  ansible.builtin.set_fact:
-    tailscale_needs_network_config: >-
-      {{
-        tailscale_advertise_routes | length > 0 or
-        not tailscale_accept_routes or
-        tailscale_advertise_exit_node or
-        tailscale_exit_node != "" or
-        tailscale_tags | length > 0
-      }}
-
 - name: Build the tailscale up arguments
   ansible.builtin.set_fact:
     tailscale_up_args: >-
@@ -269,7 +258,6 @@
   changed_when: tailscale_network_config.rc == 0
   when:
     - tailscale_enabled
-    - tailscale_needs_network_config
     - >-
       (tailscale_up_marker.content | default('') | b64decode | trim) != tailscale_up_args
       or (tailscale_auth_result | default({})) is changed
