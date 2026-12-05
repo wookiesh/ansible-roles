@@ -23,6 +23,8 @@ A comprehensive Ansible role for hardening SSH servers with modern security best
 - `ssh_max_auth_tries`: Maximum authentication attempts (default: 3)
 - `ssh_client_alive_interval`: Keep-alive interval (default: 300)
 - `ssh_fail2ban_enabled`: Enable fail2ban protection (default: true)
+- `ssh_kex_post_quantum`: Prepend post-quantum hybrid key exchanges to `ssh_kex_algorithms` (default: true). The role reads `ssh -V` and adds `mlkem768x25519-sha256` (OpenSSH >= 9.9) and `sntrup761x25519-sha512@openssh.com` (OpenSSH >= 8.5), so older hosts keep a valid `sshd_config`.
+- `ssh_kex_algorithms`: Classical fallback key exchanges (comma-separated). Clients with OpenSSH >= 10.1 warn when a server negotiates none of the hybrids.
 
 ### User Management
 - `ssh_allow_groups`: Groups allowed SSH access (default: ["ssh-users", "sudo", "wheel"])

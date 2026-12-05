@@ -64,7 +64,7 @@ DenyUsers {{ ssh_deny_users|join(' ') }}
 
 # Cryptographic settings
 HostKeyAlgorithms {{ ssh_host_key_algorithms }}
-KexAlgorithms {{ ssh_kex_algorithms }}
+KexAlgorithms {{ ssh_kex_effective }}
 Ciphers {{ ssh_ciphers }}
 MACs {{ ssh_macs }}
 

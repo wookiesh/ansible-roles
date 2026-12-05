@@ -13,6 +13,24 @@
   become: true
   when: ansible_os_family == "RedHat"
 
+- name: Detect installed OpenSSH version
+  ansible.builtin.command:
+    cmd: ssh -V
+  register: ssh_version_raw
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: Build effective KexAlgorithms (post-quantum first when supported)
+  ansible.builtin.set_fact:
+    ssh_kex_effective: "{{ (ssh_kex_pq_prefix + ssh_kex_algorithms.split(',')) | unique | join(',') }}"
+  vars:
+    ssh_kex_pq_prefix: >-
+      {{ ((['mlkem768x25519-sha256'] if ssh_openssh_version is version('9.9', '>=') else [])
+          + (['sntrup761x25519-sha512@openssh.com'] if ssh_openssh_version is version('8.5', '>=') else []))
+         if ssh_kex_post_quantum else [] }}
+    ssh_openssh_version: "{{ (ssh_version_raw.stderr | default(ssh_version_raw.stdout)) | regex_search('OpenSSH_([0-9]+\\.[0-9]+)', '\\1') | first }}"
+
 - name: Create SSH banner
   ansible.builtin.copy:
     dest: "{{ ssh_banner }}"
