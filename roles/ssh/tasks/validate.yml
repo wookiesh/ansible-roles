@@ -39,7 +39,7 @@
 - name: Test SSH port connectivity
   ansible.builtin.wait_for:
     port: "{{ ssh_port }}"
-    host: "{{ ansible_default_ipv4.address | default(ansible_host) }}"
+    host: "{{ ansible_host | default(ansible_default_ipv4.address) }}"
     timeout: 10
   delegate_to: localhost
   become: false

@@ -31,26 +31,43 @@
          if ssh_kex_post_quantum else [] }}
     ssh_openssh_version: "{{ (ssh_version_raw.stderr | default(ssh_version_raw.stdout)) | regex_search('OpenSSH_([0-9]+\\.[0-9]+)', '\\1') | first }}"
 
-- name: Create SSH banner
-  ansible.builtin.copy:
-    dest: "{{ ssh_banner }}"
-    content: "{{ ssh_banner_text }}"
-    mode: "0644"
-    owner: root
-    group: root
-  become: true
-  notify: Restart SSH
-  when: ssh_enable_banner
+- name: Write SSH files (PiKVM root filesystem is read-only, remount around the write)
+  block:
+    - name: Remount root filesystem read-write (PiKVM)
+      ansible.builtin.command:
+        cmd: rw
+      changed_when: false
+      become: true
+      when: ssh_pikvm_mode
 
-- name: Deploy hardened SSH daemon configuration
-  ansible.builtin.template:
-    src: sshd_config.j2
-    dest: /etc/ssh/sshd_config
-    mode: "0644"
-    owner: root
-    group: root
-  become: true
-  notify: Restart SSH
+    - name: Create SSH banner
+      ansible.builtin.copy:
+        dest: "{{ ssh_banner }}"
+        content: "{{ ssh_banner_text }}"
+        mode: "0644"
+        owner: root
+        group: root
+      become: true
+      notify: Restart SSH
+      when: ssh_enable_banner
+
+    - name: Deploy hardened SSH daemon configuration
+      ansible.builtin.template:
+        src: sshd_config.j2
+        dest: /etc/ssh/sshd_config
+        mode: "0644"
+        owner: root
+        group: root
+      become: true
+      notify: Restart SSH
+
+  always:
+    - name: Remount root filesystem read-only (PiKVM)
+      ansible.builtin.command:
+        cmd: ro
+      changed_when: false
+      become: true
+      when: ssh_pikvm_mode
 
 - name: Validate SSH configuration
   ansible.builtin.command:
