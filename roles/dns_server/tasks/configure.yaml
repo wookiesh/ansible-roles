@@ -111,11 +111,14 @@
       register: _settings_result
       failed_when: _settings_result.json.status == 'error'
       changed_when: _settings_result.json.status == 'ok'
-      when: >-
-        (_current_settings.json.response.forwarders | default([], true) | join(','))
-          != (dns_server_fallback_dns | join(','))
-        or (_current_settings.json.response.forwarderProtocol | default('Udp'))
-          != dns_server_fallback_dns_protocol
+      when:
+        - not (dns_server_cluster_enabled | bool) or inventory_hostname == groups[dns_server_group_name][0]
+        - >-
+          (_current_settings.json.response.forwarders | default([], true)
+            | map('regex_replace', ':(53|443|853)$', '') | join(','))
+            != (dns_server_fallback_dns | join(','))
+          or (_current_settings.json.response.forwarderProtocol | default('Udp'))
+            != dns_server_fallback_dns_protocol
 
     - name: Allow global zone transfer and notify from peer DNS node
       ansible.builtin.uri:
@@ -134,6 +137,7 @@
       failed_when: _zt_result.json.status == 'error'
       changed_when: _zt_result.json.status == 'ok'
       when:
+        - not (dns_server_cluster_enabled | bool)
         - groups[dns_server_group_name] | length > 1
         - >-
           (_current_settings.json.response.zoneTransferAllowedNetworks | default([]) | join(','))

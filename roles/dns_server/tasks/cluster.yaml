@@ -1,0 +1,207 @@
+---
+- name: Configure Technitium DNS cluster
+  when: dns_server_cluster_enabled | bool
+  vars:
+    dns_server__is_primary: "{{ inventory_hostname == groups[dns_server_group_name][0] }}"
+    dns_server__primary_host: "{{ groups[dns_server_group_name][0] }}"
+    dns_server__primary_node_ip: "{{ hostvars[groups[dns_server_group_name][0]].ansible_host }}"
+  block:
+    - name: Validate cluster domain is configured
+      ansible.builtin.assert:
+        that:
+          - dns_server_cluster_domain | length > 0
+        fail_msg: >-
+          dns_server_cluster_domain must be set to a dedicated subdomain
+          (e.g. cluster.example.com) when dns_server_cluster_enabled is true.
+
+    - name: Wait for Technitium API to be ready for clustering
+      check_mode: false
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ dns_server_ui_port }}"
+        timeout: 60
+
+    - name: Authenticate to Technitium API for cluster setup
+      check_mode: false
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/user/login"
+        method: GET
+        body_format: form-urlencoded
+        body:
+          user: admin
+          pass: "{{ dns_server_admin_password }}"
+        return_content: true
+      register: dns_server__cluster_auth
+      no_log: true
+
+    - name: Get current Technitium cluster state
+      check_mode: false
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/admin/cluster/state"
+        method: GET
+        body_format: form-urlencoded
+        body:
+          token: "{{ dns_server__cluster_auth.json.token }}"
+          includeServerIpAddresses: "true"
+        return_content: true
+      register: dns_server__cluster_state
+      failed_when: dns_server__cluster_state.json.status == 'error'
+      no_log: true
+
+    - name: Initialize Technitium cluster on primary node
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/admin/cluster/init"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          token: "{{ dns_server__cluster_auth.json.token }}"
+          clusterDomain: "{{ dns_server_cluster_domain }}"
+          primaryNodeIpAddresses: "{{ ansible_host }}"
+        return_content: true
+      register: dns_server__cluster_init
+      failed_when: dns_server__cluster_init.json.status == 'error'
+      changed_when: dns_server__cluster_init.json.status == 'ok'
+      when:
+        - dns_server__is_primary | bool
+        - not (dns_server__cluster_state.json.response.clusterInitialized | default(false) | bool)
+
+    - name: Pause briefly for primary web service restart after cluster init
+      ansible.builtin.pause:
+        seconds: 3
+      when:
+        - dns_server__is_primary | bool
+        - dns_server__cluster_init is changed
+
+    - name: Wait for primary HTTP API after cluster init
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ dns_server_ui_port }}"
+        timeout: 60
+      when:
+        - dns_server__is_primary | bool
+        - dns_server__cluster_init is changed
+
+    - name: Wait for primary HTTPS cluster port after cluster init
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ dns_server_tls_port }}"
+        timeout: 60
+      when:
+        - dns_server__is_primary | bool
+        - dns_server__cluster_init is changed
+
+    - name: Authenticate to primary Technitium API for cluster join
+      check_mode: false
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/user/login"
+        method: GET
+        body_format: form-urlencoded
+        body:
+          user: admin
+          pass: "{{ dns_server_admin_password }}"
+        return_content: true
+      register: dns_server__primary_cluster_auth
+      delegate_to: "{{ dns_server__primary_host }}"
+      no_log: true
+      when:
+        - not (dns_server__is_primary | bool)
+        - not (dns_server__cluster_state.json.response.clusterInitialized | default(false) | bool)
+
+    - name: Query primary Technitium cluster state
+      check_mode: false
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/admin/cluster/state"
+        method: GET
+        body_format: form-urlencoded
+        body:
+          token: "{{ dns_server__primary_cluster_auth.json.token }}"
+        return_content: true
+      register: dns_server__primary_cluster_state
+      delegate_to: "{{ dns_server__primary_host }}"
+      failed_when: dns_server__primary_cluster_state.json.status == 'error'
+      no_log: true
+      when:
+        - not (dns_server__is_primary | bool)
+        - not (dns_server__cluster_state.json.response.clusterInitialized | default(false) | bool)
+
+    - name: Resolve primary node HTTPS URL for cluster join
+      check_mode: false
+      ansible.builtin.set_fact:
+        dns_server__primary_node_url: >-
+          {{
+            (
+              dns_server__primary_cluster_state.json.response.clusterNodes | default([])
+              | selectattr('type', 'equalto', 'Primary')
+              | map(attribute='url')
+              | list
+              | first
+            ) | default(
+              'https://'
+              ~ (hostvars[dns_server__primary_host].dns_server_domain
+                 | default(dns_server__primary_host ~ '.' ~ server_domain))
+              ~ ':'
+              ~ (dns_server_tls_port | string)
+              ~ '/'
+            )
+          }}
+      when:
+        - not (dns_server__is_primary | bool)
+        - not (dns_server__cluster_state.json.response.clusterInitialized | default(false) | bool)
+
+    - name: Wait for primary HTTPS cluster port before joining
+      ansible.builtin.wait_for:
+        host: "{{ dns_server__primary_node_ip }}"
+        port: "{{ dns_server_tls_port }}"
+        timeout: 60
+      when:
+        - not (dns_server__is_primary | bool)
+        - not (dns_server__cluster_state.json.response.clusterInitialized | default(false) | bool)
+        - not ansible_check_mode
+
+    - name: Join Technitium cluster from secondary node
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/admin/cluster/initJoin"
+        method: POST
+        body_format: form-urlencoded
+        timeout: 120
+        body:
+          token: "{{ dns_server__cluster_auth.json.token }}"
+          secondaryNodeIpAddresses: "{{ ansible_host }}"
+          primaryNodeUrl: "{{ dns_server__primary_node_url }}"
+          primaryNodeIpAddress: "{{ dns_server__primary_node_ip }}"
+          ignoreCertificateErrors: "{{ dns_server_cluster_ignore_cert_errors | string | lower }}"
+          primaryNodeUsername: admin
+          primaryNodePassword: "{{ dns_server_admin_password }}"
+        return_content: true
+      register: dns_server__cluster_join
+      failed_when: dns_server__cluster_join.json.status == 'error'
+      changed_when: dns_server__cluster_join.json.status == 'ok'
+      no_log: true
+      when:
+        - not (dns_server__is_primary | bool)
+        - not (dns_server__cluster_state.json.response.clusterInitialized | default(false) | bool)
+
+    - name: Pause briefly for secondary web service restart after cluster join
+      ansible.builtin.pause:
+        seconds: 3
+      when:
+        - not (dns_server__is_primary | bool)
+        - dns_server__cluster_join is changed
+
+    - name: Wait for secondary HTTP API after cluster join
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ dns_server_ui_port }}"
+        timeout: 60
+      when:
+        - not (dns_server__is_primary | bool)
+        - dns_server__cluster_join is changed
+
+    - name: Wait for secondary HTTPS cluster port after cluster join
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ dns_server_tls_port }}"
+        timeout: 60
+      when:
+        - not (dns_server__is_primary | bool)
+        - dns_server__cluster_join is changed

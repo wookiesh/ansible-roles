@@ -1,5 +1,6 @@
 ---
 - name: Harden Technitium security settings
+  when: not (dns_server_cluster_enabled | bool) or inventory_hostname == groups[dns_server_group_name][0]
   block:
     - name: Wait for Technitium API to be ready
       check_mode: false  # read-only, needed for --check
@@ -118,4 +119,14 @@
       register: _qpm_result
       failed_when: _qpm_result.json.status == 'error'
       changed_when: _qpm_result.json.status == 'ok'
-      when: dns_server_qpm_limits_ipv4 | length > 0
+      when:
+        - dns_server_qpm_limits_ipv4 | length > 0
+        - _qpm_current_ipv4 != dns_server_qpm_limits_ipv4
+      vars:
+        # The API returns a list of {prefix, udpLimit, tcpLimit}; flatten it to
+        # the "prefix|udp|tcp" form the setter takes.
+        _qpm_list: "{{ _current_settings.json.response.qpmPrefixLimitsIPv4 | default([]) }}"
+        _qpm_current_ipv4: >-
+          {{ _qpm_list | map(attribute='prefix')
+             | zip(_qpm_list | map(attribute='udpLimit'), _qpm_list | map(attribute='tcpLimit'))
+             | flatten | join('|') }}

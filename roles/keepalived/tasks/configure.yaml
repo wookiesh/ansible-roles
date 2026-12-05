@@ -253,7 +253,8 @@
     - ansible_os_family == "Debian"
     - keepalived_ufw_check.rc == 0
   become: true
-  changed_when: true
+  register: keepalived_ufw_vrrp
+  changed_when: "'Skipping' not in keepalived_ufw_vrrp.stdout"
   failed_when: false
 
 - name: Configure firewall for VRRP (firewalld)

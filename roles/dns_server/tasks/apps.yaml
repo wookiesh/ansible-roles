@@ -1,6 +1,8 @@
 ---
 - name: Install DNS apps
-  when: dns_server_apps | length > 0
+  when:
+    - dns_server_apps | length > 0
+    - not (dns_server_cluster_enabled | bool) or inventory_hostname == groups[dns_server_group_name][0]
   block:
     - name: Wait for Technitium API to be ready
       check_mode: false  # read-only, needed for --check

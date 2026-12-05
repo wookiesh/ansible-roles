@@ -18,8 +18,9 @@ Binds port 53 to `0.0.0.0` so the Keepalived VIP (secondary address) is also rea
 |----------|---------|-------------|
 | `dns_server_image` | `technitium/dns-server:15.6.2` | Image tag |
 | `dns_server_install_dir` | `{{ docker_host_services_root }}/technitium` | Install directory |
-| `dns_server_bind_ip` | `0.0.0.0` | IP to bind ports 53 and 853 on |
+| `dns_server_bind_ip` | `0.0.0.0` | IP to bind ports 53, 853, and 53443 on |
 | `dns_server_ui_port` | `5380` | Internal HTTP port for the management UI |
+| `dns_server_tls_port` | `53443` | HTTPS port for Technitium clustering inter-node communication |
 | `dns_server_domain` | `{{ inventory_hostname }}.{{ server_domain }}` | Traefik hostname (per-node dashboard) |
 | `dns_server_ui_domain` | `technitium.{{ inventory_hostname }}.{{ server_domain }}` | Alt hostname for UI |
 | `dns_server_vip_domain` | `""` | Optional shared VIP domain exposed on both nodes |
@@ -41,6 +42,30 @@ Binds port 53 to `0.0.0.0` so the Keepalived VIP (secondary address) is also rea
 |----------|---------|-------------|
 | `dns_server_dot_enabled` | `false` | Enable DoT listener on port 853 |
 | `dns_server_tls_cert_dir` | `""` | Path to directory with `cert.pem` + `key.pem`; a `dot.pfx` is generated from them |
+
+### Clustering (Technitium v14+)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `dns_server_cluster_enabled` | `false` | Initialize primary cluster and join secondary nodes using Cluster Catalog |
+| `dns_server_cluster_domain` | `""` | Dedicated subdomain for cluster management (e.g. `cluster.lan.example.com`) |
+| `dns_server_cluster_ignore_cert_errors` | `true` | Ignore self-signed TLS certificate errors when joining over private LAN |
+
+When clustering is enabled, port `dns_server_tls_port` (`53443/tcp`) is published directly on the host because Technitium nodes validate each other via DANE-EE over direct HTTPS (no TLS-terminating reverse proxy in between). Primary zones and auto-created PTR zones are automatically enrolled in `cluster-catalog.<dns_server_cluster_domain>`.
+
+### Single Sign-On / OIDC (Technitium v15+)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `dns_server_sso_enabled` | `false` | Opt-in declarative OIDC SSO configuration (no-op when `false`) |
+| `dns_server_sso_authority` | `""` | OIDC issuer URL (e.g. `https://auth.example.com/application/o/technitium/`) |
+| `dns_server_sso_client_id` | `""` | OIDC Client ID |
+| `dns_server_sso_client_secret` | `""` | OIDC Client Secret (from vault) |
+| `dns_server_sso_metadata_address` | `""` | Optional custom OIDC discovery URL |
+| `dns_server_sso_scopes` | `["openid", "profile", "email"]` | OIDC scopes requested from the provider |
+| `dns_server_sso_allow_signup` | `true` | Auto-provision local SSO user accounts on first login |
+| `dns_server_sso_allow_signup_only_for_mapped_users` | `true` | Restrict SSO signup to users belonging to a mapped remote group |
+| `dns_server_sso_group_map` | `[]` | List of `{ remote: "...", local: "..." }` group mappings |
 
 ### Zone management
 

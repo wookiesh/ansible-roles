@@ -7,6 +7,28 @@ dns_server_compose_file: "{{ dns_server_install_dir }}/compose.yaml"
 # Bind to all interfaces so the keepalived VIP (secondary address) is also reachable
 dns_server_bind_ip: "0.0.0.0"
 dns_server_ui_port: 5380
+dns_server_tls_port: 53443
+
+# Clustering (Technitium v14+, requires direct HTTPS between nodes on dns_server_tls_port)
+dns_server_cluster_enabled: false
+dns_server_cluster_domain: ""  # dedicated subdomain, e.g. cluster.lan.miom.be (never reuse a main zone)
+dns_server_cluster_ignore_cert_errors: true  # true when nodes use self-signed HTTPS certs on private LAN
+
+# Single Sign-On / OIDC (Technitium v15+, opt-in; never alters existing SSO config when false)
+dns_server_sso_enabled: false
+dns_server_sso_authority: ""  # OIDC issuer URL, e.g. https://auth.miom.be/application/o/technitium/
+dns_server_sso_client_id: ""
+dns_server_sso_client_secret: ""  # from vault
+dns_server_sso_metadata_address: ""  # optional custom discovery URL
+dns_server_sso_scopes:
+  - openid
+  - profile
+  - email
+dns_server_sso_allow_signup: true
+dns_server_sso_allow_signup_only_for_mapped_users: true
+# List of { remote: "<IdP group>", local: "<Technitium group>" } dicts
+# e.g. [{ remote: "authentik Admins", local: "Administrators" }]
+dns_server_sso_group_map: []
 
 dns_server_domain: "{{ inventory_hostname }}.{{ server_domain }}"
 dns_server_ui_domain: "technitium.{{ inventory_hostname }}.{{ server_domain }}"

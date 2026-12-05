@@ -1,0 +1,127 @@
+---
+- name: Configure Technitium Single Sign-On (OIDC)
+  when:
+    - dns_server_sso_enabled | bool
+    - not (dns_server_cluster_enabled | bool) or inventory_hostname == groups[dns_server_group_name][0]
+  block:
+    - name: Validate SSO OIDC configuration
+      ansible.builtin.assert:
+        that:
+          - dns_server_sso_authority | length > 0
+          - dns_server_sso_client_id | length > 0
+        fail_msg: >-
+          dns_server_sso_authority and dns_server_sso_client_id must be set
+          when dns_server_sso_enabled is true.
+
+    - name: Wait for Technitium API to be ready for SSO setup
+      check_mode: false
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ dns_server_ui_port }}"
+        timeout: 60
+
+    - name: Authenticate to Technitium API for SSO setup
+      check_mode: false
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/user/login"
+        method: GET
+        body_format: form-urlencoded
+        body:
+          user: admin
+          pass: "{{ dns_server_admin_password }}"
+        return_content: true
+      register: dns_server__sso_auth
+      no_log: true
+
+    - name: Get current Technitium SSO configuration
+      check_mode: false
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/admin/sso/get"
+        method: GET
+        body_format: form-urlencoded
+        body:
+          token: "{{ dns_server__sso_auth.json.token }}"
+        return_content: true
+      register: dns_server__sso_current
+      failed_when: dns_server__sso_current.json.status == 'error'
+      no_log: true
+
+    - name: Compute desired Technitium SSO payload and drift status
+      check_mode: false
+      ansible.builtin.set_fact:
+        dns_server__sso_group_map_pipe: >-
+          {%- set parts = [] -%}
+          {%- for entry in dns_server_sso_group_map -%}
+            {%- set _ = parts.append(entry.remote) -%}
+            {%- set _ = parts.append(entry.local) -%}
+          {%- endfor -%}
+          {{ parts | join('|') }}
+        dns_server__sso_current_group_map_norm: >-
+          {%- set entries = [] -%}
+          {%- for entry in dns_server__sso_current.json.response.ssoGroupMap | default([]) -%}
+            {%- set _ = entries.append({'remote': entry.remoteGroup, 'local': entry.localGroup}) -%}
+          {%- endfor -%}
+          {{ entries | sort(attribute='remote') }}
+      no_log: true
+
+    - name: Check whether Technitium SSO settings require update
+      check_mode: false
+      ansible.builtin.set_fact:
+        dns_server__sso_needs_update: >-
+          {{
+            not (dns_server__sso_current.json.response.ssoEnabled | default(false) | bool)
+            or (dns_server__sso_current.json.response.ssoAuthority | default('', true)) != dns_server_sso_authority
+            or (dns_server__sso_current.json.response.ssoClientId | default('', true)) != dns_server_sso_client_id
+            or (dns_server__sso_current.json.response.ssoMetadataAddress | default('', true)) != dns_server_sso_metadata_address
+            or (dns_server__sso_current.json.response.ssoScopes | default([]) | sort) != (dns_server_sso_scopes | sort)
+            or (dns_server__sso_current.json.response.ssoAllowSignup | default(false) | bool) != (dns_server_sso_allow_signup | bool)
+            or (
+              (dns_server__sso_current.json.response.ssoAllowSignupOnlyForMappedUsers | default(true) | bool)
+              != (dns_server_sso_allow_signup_only_for_mapped_users | bool)
+            )
+            or dns_server__sso_current_group_map_norm != (dns_server_sso_group_map | sort(attribute='remote'))
+            or (
+              dns_server_sso_client_secret | length > 0
+              and (dns_server__sso_current.json.response.ssoClientSecret | default('', true) | length == 0)
+            )
+          }}
+
+    - name: Update Technitium SSO configuration
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/admin/sso/set"
+        method: POST
+        body_format: form-urlencoded
+        body: >-
+          {{
+            {
+              'token': dns_server__sso_auth.json.token,
+              'ssoEnabled': 'true',
+              'ssoAuthority': dns_server_sso_authority,
+              'ssoClientId': dns_server_sso_client_id,
+              'ssoMetadataAddress': dns_server_sso_metadata_address,
+              'ssoScopes': dns_server_sso_scopes | join('|'),
+              'ssoAllowSignup': dns_server_sso_allow_signup | string | lower,
+              'ssoAllowSignupOnlyForMappedUsers': dns_server_sso_allow_signup_only_for_mapped_users | string | lower,
+              'ssoGroupMap': dns_server__sso_group_map_pipe
+            }
+            | combine({'ssoClientSecret': dns_server_sso_client_secret}
+              if (dns_server_sso_client_secret | length > 0) else {})
+          }}
+        return_content: true
+      register: dns_server__sso_set_result
+      failed_when: dns_server__sso_set_result.json.status == 'error'
+      changed_when: dns_server__sso_set_result.json.status == 'ok'
+      no_log: true
+      when: dns_server__sso_needs_update | bool
+
+    - name: Pause briefly for web service restart after SSO update  # noqa: no-handler
+      ansible.builtin.pause:
+        seconds: 2
+      when: dns_server__sso_set_result is changed
+
+    - name: Wait for Technitium API after SSO update  # noqa: no-handler
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ dns_server_ui_port }}"
+        timeout: 60
+      when: dns_server__sso_set_result is changed

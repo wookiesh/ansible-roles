@@ -5,6 +5,10 @@
 - name: Import DNS server service tasks
   ansible.builtin.import_tasks: service.yaml
 
+- name: Import DNS server cluster tasks
+  ansible.builtin.import_tasks: cluster.yaml
+  tags: dns_cluster
+
 - name: Import DNS server configuration tasks
   ansible.builtin.import_tasks: configure.yaml
 
@@ -13,6 +17,10 @@
 
 - name: Import DNS server hardening tasks
   ansible.builtin.import_tasks: hardening.yaml
+
+- name: Import DNS server SSO tasks
+  ansible.builtin.import_tasks: sso.yaml
+  tags: dns_sso
 
 - name: Import DNS zone configuration tasks
   ansible.builtin.import_tasks: zones.yaml

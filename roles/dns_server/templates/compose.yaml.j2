@@ -17,6 +17,9 @@ services:
 {% if dns_server_dot_enabled %}
       - "{{ dns_server_bind_ip }}:853:853/tcp"
 {% endif %}
+{% if dns_server_cluster_enabled | bool %}
+      - "{{ dns_server_bind_ip }}:{{ dns_server_tls_port }}:{{ dns_server_tls_port }}/tcp"
+{% endif %}
       - "127.0.0.1:{{ dns_server_ui_port }}:{{ dns_server_ui_port }}"
     volumes:
       - technitium_data:/etc/dns
