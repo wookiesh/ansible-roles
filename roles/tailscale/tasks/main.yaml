@@ -36,13 +36,13 @@
   when: tailscale_enabled
 
 - name: Include OS-specific variables
-  ansible.builtin.include_vars: "{{ ansible_os_family | lower }}.yaml"
+  ansible.builtin.include_vars: "{{ ansible_facts.os_family | lower }}.yaml"
   when: tailscale_enabled
   failed_when: false
 
 - name: Set OS-specific package facts
   ansible.builtin.set_fact:
-    tailscale_packages: "{{ lookup('vars', 'tailscale_packages_' + ansible_os_family | lower) | default(tailscale_packages_debian) }}"
+    tailscale_packages: "{{ lookup('vars', 'tailscale_packages_' + ansible_facts.os_family | lower) | default(tailscale_packages_debian) }}"
   when: tailscale_enabled
 
 - name: Check if Tailscale is already installed
@@ -67,7 +67,7 @@
   when:
     - tailscale_enabled
     - tailscale_install_method == 'repository'
-    - ansible_os_family == "Debian"
+    - ansible_facts.os_family == "Debian"
     - not tailscale_install_check.stat.exists
   block:
     - name: Check if Tailscale GPG key exists
@@ -80,6 +80,12 @@
         path: "{{ tailscale_repository_list_path }}"
       register: tailscale_repo_list_check
 
+    # Ubuntu 26.04 upgrades convert third-party .list files to deb822 .sources
+    - name: Check for a deb822 Tailscale repository
+      ansible.builtin.stat:
+        path: "{{ tailscale_repository_list_path | regex_replace('[.]list$', '.sources') }}"
+      register: tailscale_repo_sources_check
+
     - name: Add Tailscale GPG key
       ansible.builtin.get_url:
         url: "{{ tailscale_repository_key_url }}"
@@ -90,18 +96,18 @@
 
     - name: Add Tailscale repository list
       ansible.builtin.get_url:
-        url: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_distribution_release }}.tailscale-keyring.list"
+        url: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_facts.distribution_release }}.tailscale-keyring.list"
         dest: "{{ tailscale_repository_list_path }}"
         mode: "0644"
-      when: not tailscale_repo_list_check.stat.exists
+      when:
+        - not tailscale_repo_list_check.stat.exists
+        - not tailscale_repo_sources_check.stat.exists
       register: tailscale_repo_list
 
     - name: Update apt cache only when repository changes
       ansible.builtin.apt:
         update_cache: true
-      when:
-        - not tailscale_gpg_key_check.stat.exists or not tailscale_repo_list_check.stat.exists
-        - (tailscale_gpg_key is succeeded or tailscale_repo_list is succeeded)
+      when: tailscale_gpg_key is changed or tailscale_repo_list is changed
 
 - name: Install Tailscale package
   ansible.builtin.apt:
