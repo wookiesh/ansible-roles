@@ -14,7 +14,7 @@ Deploys [Outline](https://www.getoutline.com/) wiki with Postgres and Redis via 
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `outline_image_tag` | `1.7.1` | Outline image tag |
+| `outline_image_tag` | `1.13.0` | Outline image tag |
 | `outline_postgres_image_tag` | `17.6-alpine` | Postgres image tag |
 | `outline_redis_image_tag` | `8.2.2-alpine` | Redis image tag |
 

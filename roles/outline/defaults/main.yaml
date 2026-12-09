@@ -1,5 +1,5 @@
 ---
-outline_image_tag: "1.7.1"
+outline_image_tag: "1.13.0"
 outline_image: "docker.getoutline.com/outlinewiki/outline:{{ outline_image_tag }}"
 outline_postgres_image_tag: "17.6-alpine"
 outline_postgres_image: "postgres:{{ outline_postgres_image_tag }}"
