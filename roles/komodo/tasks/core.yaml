@@ -18,6 +18,7 @@
   become: true
 
 - name: Deploy Komodo Core compose file
+  diff: false  # the file embeds secrets
   ansible.builtin.template:
     src: core.compose.yaml.j2
     dest: "{{ komodo_install_dir }}/compose.yaml"
@@ -26,10 +27,14 @@
     mode: "0640"
   become: true
 
+- name: Import Komodo Periphery secrets tasks
+  ansible.builtin.import_tasks: periphery_secrets.yaml
+
 - name: Deploy Komodo Core (mongo + core + local periphery)
   community.docker.docker_compose_v2:
     project_src: "{{ komodo_install_dir }}"
     state: present
+    recreate: "{{ 'always' if (komodo_periphery_secrets_file.changed | default(false)) else 'auto' }}"
   when: not ansible_check_mode
 
 - name: Wait for Komodo Core API to be reachable

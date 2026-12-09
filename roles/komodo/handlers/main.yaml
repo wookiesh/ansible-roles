@@ -1,4 +1,4 @@
 ---
-# No handlers needed: compose is compose-only (no swarm branch), deploy runs
-# unconditionally via community.docker.docker_compose_v2 in tasks/core.yaml
-# and tasks/periphery.yaml.
+# No handlers needed: compose deploys run unconditionally via
+# community.docker.docker_compose_v2 (tasks/core.yaml, tasks/periphery.yaml) and the swarm
+# stack is deployed by a task (tasks/core_swarm.yaml), which is idempotent.

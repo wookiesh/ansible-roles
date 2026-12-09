@@ -1,0 +1,5 @@
+## Managed by Ansible (komodo role). Periphery-based secrets, never stored in Komodo's database.
+[secrets]
+{% for key, value in komodo_periphery_secrets.items() %}
+{{ key | string | to_json }} = {{ value | string | to_json }}
+{% endfor %}

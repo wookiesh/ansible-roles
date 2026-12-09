@@ -1,0 +1,117 @@
+{# No secret value is rendered here: they are Docker Swarm secrets (created in tasks/core_swarm.yaml,
+   versioned names passed in komodo_swarm_secret_names), mounted under /run/secrets and read via *_FILE variables #}
+services:
+  mongo:
+    image: {{ komodo_mongo_image }}
+    command: --quiet --wiredTigerCacheSizeGB 0.25
+    networks:
+      - internal
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: {{ komodo_db_username | replace('$', '$$') | to_json }}
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - source: db_password
+        target: db_password
+    deploy:
+      mode: replicated
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+      update_config:
+        order: stop-first
+      placement:
+        constraints:
+{% for constraint in komodo_swarm_mongo_placement_constraints %}
+          - {{ constraint | to_json }}
+{% endfor %}
+
+  core:
+    image: ghcr.io/moghtech/komodo-core:{{ komodo_image_tag }}
+    init: true
+    networks:
+      - internal
+      - {{ komodo_network }}
+    secrets:
+      - source: core_private_key
+        target: core_private_key
+      - source: db_password
+        target: db_password
+      - source: jwt_secret
+        target: jwt_secret
+      - source: webhook_secret
+        target: webhook_secret
+{% if komodo_local_auth | bool %}
+      - source: admin_password
+        target: admin_password
+{% endif %}
+{% if komodo_oidc_enabled %}
+      - source: oidc_client_secret
+        target: oidc_client_secret
+{% endif %}
+    environment:
+      KOMODO_DATABASE_ADDRESS: {{ komodo_swarm_stack_name }}_mongo:27017
+      KOMODO_DATABASE_USERNAME: {{ komodo_db_username | replace('$', '$$') | to_json }}
+      KOMODO_DATABASE_PASSWORD_FILE: /run/secrets/db_password
+      KOMODO_PRIVATE_KEY_FILE: /run/secrets/core_private_key
+      KOMODO_HOST: https://{{ komodo_domain }}
+      KOMODO_TITLE: Komodo
+      KOMODO_LOCAL_AUTH: "{{ komodo_local_auth | bool | lower }}"
+      KOMODO_DISABLE_LOCAL_USER_REGISTRATION: "{{ komodo_disable_local_registration | bool | lower }}"
+      KOMODO_ENABLE_NEW_USERS: "false"
+{% if komodo_local_auth | bool %}
+      KOMODO_INIT_ADMIN_USERNAME: {{ komodo_admin_username | replace('$', '$$') | to_json }}
+      KOMODO_INIT_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+{% endif %}
+      KOMODO_WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+      KOMODO_JWT_SECRET_FILE: /run/secrets/jwt_secret
+{% if komodo_oidc_enabled %}
+      KOMODO_OIDC_ENABLED: "true"
+      KOMODO_OIDC_PROVIDER: "{{ komodo_oidc_provider }}"
+      KOMODO_OIDC_CLIENT_ID: "{{ komodo_oidc_client_id }}"
+      KOMODO_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      KOMODO_OIDC_USE_FULL_EMAIL: "{{ komodo_oidc_use_full_email | default(false) | lower }}"
+{% endif %}
+      TZ: {{ komodo_timezone }}
+    deploy:
+      mode: replicated
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+{% if komodo_swarm_core_placement_constraints | length > 0 %}
+      placement:
+        constraints:
+{% for constraint in komodo_swarm_core_placement_constraints %}
+          - {{ constraint | to_json }}
+{% endfor %}
+{% endif %}
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.komodo.rule=Host(`{{ komodo_domain }}`)"
+        - "traefik.http.routers.komodo.entrypoints={{ komodo_swarm_traefik_entrypoints }}"
+{% if komodo_swarm_traefik_middlewares | length > 0 %}
+        - "traefik.http.routers.komodo.middlewares={{ komodo_swarm_traefik_middlewares | join(',') }}"
+{% endif %}
+{% if komodo_swarm_traefik_certresolver %}
+        - "traefik.http.routers.komodo.tls.certresolver={{ komodo_swarm_traefik_certresolver }}"
+{% endif %}
+        - "traefik.http.services.komodo.loadbalancer.server.port=9120"
+
+networks:
+  internal:
+    driver: overlay
+  {{ komodo_network }}:
+    external: true
+
+secrets:
+{% for key, name in komodo_swarm_secret_names.items() %}
+  {{ key }}:
+    external: true
+    name: {{ name | to_json }}
+{% endfor %}
+
+volumes:
+  mongo-data:
+  mongo-config:
