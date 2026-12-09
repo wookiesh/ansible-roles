@@ -4,7 +4,6 @@
   vars:
     dns_server__is_primary: "{{ inventory_hostname == groups[dns_server_group_name][0] }}"
     dns_server__primary_node_ip: "{{ hostvars[groups[dns_server_group_name][0]].ansible_host }}"
-    dns_server__cluster_catalog: "cluster-catalog.{{ dns_server_cluster_domain }}"
   block:
     - name: Wait for Technitium API to be ready
       check_mode: false  # read-only, needed for --check
@@ -13,172 +12,8 @@
         port: "{{ dns_server_ui_port }}"
         timeout: 60
 
-    - name: Authenticate to Technitium API
-      check_mode: false  # read-only, needed for --check
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/user/login"
-        method: GET
-        body_format: form-urlencoded
-        body:
-          user: admin
-          pass: "{{ dns_server_admin_password }}"
-        return_content: true
-      register: dns_server__auth
-      no_log: true
-
-    - name: Create DNS zones
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/create"
-        method: GET
-        body_format: form-urlencoded
-        body: "{{ dns_server__zone_params }}"
-        return_content: true
-      vars:
-        dns_server__type: "{{ item.primary_type if dns_server__is_primary | bool else item.secondary_type }}"
-        dns_server__needs_primary_ns: "{{ dns_server__type in ['Secondary', 'SecondaryForwarder', 'Stub'] and not (dns_server__is_primary | bool) }}"
-        dns_server__zone_base:
-          token: "{{ dns_server__auth.json.token }}"
-          zone: "{{ item.name }}"
-          type: "{{ dns_server__type }}"
-        dns_server__zone_extra: >-
-          {{
-            ({'primaryNameServerAddresses': item.primary_nameservers | default([dns_server__primary_node_ip]) | join(',')}
-              if dns_server__needs_primary_ns | bool else {})
-            | combine({'forwarder': (item.forwarder if item.forwarder is string else item.forwarder[0])}
-              if item.forwarder is defined else {})
-            | combine({'dnssecValidation': item.dnssec_validation | string | lower}
-              if item.dnssec_validation is defined else {})
-            | combine({'catalog': dns_server__cluster_catalog}
-              if (dns_server_cluster_enabled | bool and dns_server__type in ['Primary', 'Forwarder', 'Stub']) else {})
-          }}
-        dns_server__zone_params: "{{ dns_server__zone_base | combine(dns_server__zone_extra) }}"
-      register: dns_server__zone_result
-      failed_when:
-        - dns_server__zone_result.json.status == 'error'
-        - "'Zone already exists' not in (dns_server__zone_result.json.errorMessage | default(''))"
-      changed_when: dns_server__zone_result.json.status == 'ok'
-      retries: "{{ 6 if not (dns_server__is_primary | bool) else 1 }}"
-      delay: 10
-      until: >-
-        dns_server__zone_result.json.status == 'ok'
-        or 'Zone already exists' in (dns_server__zone_result.json.errorMessage | default(''))
-      when: not (dns_server_cluster_enabled | bool) or (dns_server__is_primary | bool)
-      loop: "{{ dns_server_zones }}"
-      loop_control:
-        label: "{{ item.name }} ({{ item.primary_type if dns_server__is_primary | bool else item.secondary_type }})"
-
-    - name: Configure zone transfer and notify on primary zones
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/options/set"
-        method: GET
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-          zone: "{{ item.name }}"
-          zoneTransfer: "UseSpecifiedNetworkACL"
-          zoneTransferNetworkACL: "{{ dns_server__secondary_node_ip }}"
-          notify: "SpecifiedNameServers"
-          notifyNameServers: "{{ dns_server__secondary_node_ip }}"
-        return_content: true
-      vars:
-        dns_server__secondary_node_ip: "{{ hostvars[groups[dns_server_group_name][1]].ansible_host }}"
-      register: dns_server__zone_options_result
-      failed_when: dns_server__zone_options_result.json.status == 'error'
-      changed_when: false
-      when:
-        - not (dns_server_cluster_enabled | bool)
-        - dns_server__is_primary | bool
-        - groups[dns_server_group_name] | length > 1
-      loop: "{{ dns_server_zones }}"
-      loop_control:
-        label: "{{ item.name }}"
-
-    - name: Get existing records of managed zones
-      check_mode: false  # read-only, needed for --check
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/records/get"
-        method: GET
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-          domain: "{{ item.name }}"
-          zone: "{{ item.name }}"
-          listZone: "true"
-        return_content: true
-      register: dns_server__existing_records
-      failed_when: false
-      changed_when: false
-      when: dns_server__is_primary | bool
-      loop: "{{ dns_server_zones }}"
-      loop_control:
-        label: "{{ item.name }}"
-
-    # Keys are "fqdn|TYPE|value|ttl", lowercased and without trailing dots, so
-    # records that already match are skipped instead of overwritten (which
-    # bumped the zone serial and sent a NOTIFY on every run).
-    - name: Index existing records
-      ansible.builtin.set_fact:
-        dns_server__existing_record_keys: >-
-          {%- set keys = [] -%}
-          {%- for res in dns_server__existing_records.results | default([]) -%}
-            {%- for rec in (res.json | default({})).get('response', {}).get('records', []) -%}
-              {%- set rd = rec.rData | default({}) -%}
-              {%- set val = rd.ipAddress | default(rd.cname | default(rd.forwarder | default(rd.ptrName | default(rd.text | default(''))))) -%}
-              {%- set _ = keys.append((rec.name ~ '|' ~ rec.type ~ '|' ~ val | string | regex_replace('[.]$', '') ~ '|' ~ rec.ttl) | lower) -%}
-            {%- endfor -%}
-          {%- endfor -%}
-          {{ keys }}
-      when: dns_server__is_primary | bool
-
-    - name: Create DNS records
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/records/add"
-        method: GET
-        body_format: form-urlencoded
-        body: "{{ dns_server__record_params }}"
-        return_content: true
-      vars:
-        dns_server__zone: "{{ item[0] }}"
-        dns_server__record: "{{ item[1] }}"
-        dns_server__record_fqdn: >-
-          {{ (dns_server__record.name ~ '.' ~ dns_server__zone.name) if dns_server__record.name != '@' else dns_server__zone.name }}
-        dns_server__record_key: >-
-          {{ (dns_server__record_fqdn ~ '|' ~ dns_server__record.type ~ '|'
-              ~ dns_server__record.value | string | regex_replace('[.]$', '') ~ '|'
-              ~ dns_server__record.ttl | default(3600)) | lower }}
-        dns_server__type_extra:
-          A:
-            {
-              ipAddress: "{{ dns_server__record.value }}",
-              ptr: "true",
-              createPtrZone: "true",
-            }
-          CNAME: { cname: "{{ dns_server__record.value }}" }
-          FWD: { forwarder: "{{ dns_server__record.value }}" }
-          PTR: { ptrName: "{{ dns_server__record.value }}" }
-          TXT: { text: "{{ dns_server__record.value }}" }
-        dns_server__record_params: >-
-          {{
-            {
-              'token': dns_server__auth.json.token,
-              'zone': dns_server__zone.name,
-              'domain': (dns_server__record.name ~ '.' ~ dns_server__zone.name) if dns_server__record.name != '@' else dns_server__zone.name,
-              'type': dns_server__record.type,
-              'ttl': dns_server__record.ttl | default(3600),
-              'overwrite': 'true'
-            } | combine(dns_server__type_extra[dns_server__record.type])
-          }}
-      register: dns_server__record_result
-      failed_when: dns_server__record_result.json.status == 'error'
-      changed_when: dns_server__record_result.json.status == 'ok'
-      when:
-        - dns_server__is_primary | bool
-        - dns_server__record_key not in dns_server__existing_record_keys | default([])
-      loop: "{{ dns_server_zones | subelements('records', skip_missing=True) }}"
-      loop_control:
-        label: "{{ item[1].name }}.{{ item[0].name }} {{ item[1].type }} {{ item[1].value }}"
-
     - name: Build A records from inventory groups
+      check_mode: false
       ansible.builtin.set_fact:
         dns_server__auto_a_records: >-
           {%- set records = [] -%}
@@ -200,86 +35,7 @@
             {%- endif -%}
           {%- endfor -%}
           {{ records }}
-
-    - name: Create A records from inventory groups
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/records/add"
-        method: GET
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-          zone: "{{ item.zone }}"
-          domain: "{{ item.name }}.{{ item.zone }}"
-          type: A
-          ipAddress: "{{ item.ip }}"
-          ttl: 3600
-          ptr: "true"
-          createPtrZone: "true"
-          overwrite: "true"
-        return_content: true
-      register: dns_server__auto_record_result
-      failed_when: dns_server__auto_record_result.json.status == 'error'
-      changed_when: dns_server__auto_record_result.json.status == 'ok'
-      when:
-        - dns_server__is_primary | bool
-        - ((item.name ~ '.' ~ item.zone ~ '|a|' ~ item.ip ~ '|3600') | lower)
-          not in dns_server__existing_record_keys | default([])
-      loop: "{{ dns_server__auto_a_records | default([]) }}"
-      loop_control:
-        label: "{{ item.name }}.{{ item.zone }} A {{ item.ip }}"
-
-    - name: List all zones on primary for cluster catalog enrollment
-      check_mode: false
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/list"
-        method: GET
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-        return_content: true
-      register: dns_server__primary_all_zones
-      no_log: true
-      when:
-        - dns_server_cluster_enabled | bool
-        - dns_server__is_primary | bool
-
-    - name: Build list of zones missing cluster catalog membership
-      check_mode: false
-      ansible.builtin.set_fact:
-        dns_server__zones_missing_catalog: >-
-          {%- set ns = namespace(zones=[]) -%}
-          {%- for zone in dns_server__primary_all_zones.json.response.zones -%}
-            {%- if zone.type in ['Primary', 'Forwarder']
-                   and not (zone.internal | default(false))
-                   and zone.name != dns_server_cluster_domain
-                   and (zone.catalog | default('', true)) != dns_server__cluster_catalog -%}
-              {%- set ns.zones = ns.zones + [zone] -%}
-            {%- endif -%}
-          {%- endfor -%}
-          {{ ns.zones }}
-      when:
-        - dns_server_cluster_enabled | bool
-        - dns_server__is_primary | bool
-
-    - name: Enroll primary and auto-created PTR zones in cluster catalog
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/options/set"
-        method: POST
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-          zone: "{{ item.name }}"
-          catalog: "{{ dns_server__cluster_catalog }}"
-        return_content: true
-      register: dns_server__catalog_enroll_result
-      failed_when: dns_server__catalog_enroll_result.json.status == 'error'
-      changed_when: dns_server__catalog_enroll_result.json.status == 'ok'
-      when:
-        - dns_server_cluster_enabled | bool
-        - dns_server__is_primary | bool
-      loop: "{{ dns_server__zones_missing_catalog | default([]) }}"
-      loop_control:
-        label: "{{ item.name }}"
+      when: dns_server__is_primary | bool
 
     - name: Authenticate to primary Technitium API
       check_mode: false  # read-only, needed for --check
@@ -296,7 +52,7 @@
       delegate_to: "{{ groups[dns_server_group_name][0] }}"
       when: not (dns_server__is_primary | bool)
 
-    - name: List all Primary zones on primary node
+    - name: List all zones on primary node
       check_mode: false  # read-only, needed for --check
       ansible.builtin.uri:
         url: "http://localhost:{{ dns_server_ui_port }}/api/zones/list"
@@ -310,135 +66,39 @@
       delegate_to: "{{ groups[dns_server_group_name][0] }}"
       when: not (dns_server__is_primary | bool)
 
-    - name: List all zones on secondary for cluster catalog migration
+    - name: Reconcile DNS zones and records via Technitium API
       check_mode: false
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/list"
-        method: GET
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-        return_content: true
-      register: dns_server__secondary_all_zones
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/reconcile_zones.py') }}"
+        stdin: "{{ dns_server__reconcile_payload | to_json }}"
+      vars:
+        dns_server__secondary_node_ip: >-
+          {{ hostvars[groups[dns_server_group_name][1]].ansible_host
+             if (groups[dns_server_group_name] | length > 1) else '' }}
+        dns_server__reconcile_payload:
+          ui_port: "{{ dns_server_ui_port }}"
+          admin_password: "{{ dns_server_admin_password }}"
+          is_primary: "{{ dns_server__is_primary | bool }}"
+          cluster_enabled: "{{ dns_server_cluster_enabled | bool }}"
+          cluster_domain: "{{ dns_server_cluster_domain }}"
+          primary_node_ip: "{{ dns_server__primary_node_ip }}"
+          secondary_node_ip: "{{ dns_server__secondary_node_ip }}"
+          zones: "{{ dns_server_zones }}"
+          auto_a_records: "{{ dns_server__auto_a_records | default([]) }}"
+          primary_zones: >-
+            {{ (dns_server__primary_zones_list.json.response.zones | default([]))
+               if not (dns_server__is_primary | bool) else [] }}
+          check_mode: "{{ ansible_check_mode | bool }}"
+      register: dns_server__reconcile_result
+      changed_when: (dns_server__reconcile_result.stdout | from_json).changed | bool
       no_log: true
-      when:
-        - dns_server_cluster_enabled | bool
-        - not (dns_server__is_primary | bool)
 
-    - name: Build list of legacy Secondary zones to migrate to cluster catalog
-      check_mode: false
-      ansible.builtin.set_fact:
-        dns_server__legacy_secondary_zones: >-
-          {%- set primary_names = [] -%}
-          {%- for pzone in dns_server__primary_zones_list.json.response.zones -%}
-            {%- if pzone.type in ['Primary', 'Forwarder']
-                   and not (pzone.internal | default(false))
-                   and pzone.name != dns_server_cluster_domain -%}
-              {%- set _ = primary_names.append(pzone.name) -%}
-            {%- endif -%}
-          {%- endfor -%}
-          {%- set legacy = [] -%}
-          {%- for szone in dns_server__secondary_all_zones.json.response.zones -%}
-            {%- if szone.type in ['Secondary', 'SecondaryForwarder']
-                   and not (szone.internal | default(false))
-                   and (szone.catalog | default('', true)) != dns_server__cluster_catalog
-                   and szone.name in primary_names -%}
-              {%- set _ = legacy.append(szone) -%}
-            {%- endif -%}
-          {%- endfor -%}
-          {{ legacy }}
-      when:
-        - dns_server_cluster_enabled | bool
-        - not (dns_server__is_primary | bool)
-
-    - name: Delete legacy Secondary zones on secondary node before cluster catalog sync
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/delete"
-        method: POST
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-          zone: "{{ item.name }}"
-        return_content: true
-      register: dns_server__deleted_legacy_zones
-      failed_when: dns_server__deleted_legacy_zones.json.status == 'error'
-      changed_when: dns_server__deleted_legacy_zones.json.status == 'ok'
-      when:
-        - dns_server_cluster_enabled | bool
-        - not (dns_server__is_primary | bool)
-      loop: "{{ dns_server__legacy_secondary_zones | default([]) }}"
-      loop_control:
-        label: "{{ item.name }}"
-
-    - name: Resync cluster catalog zone on secondary node after migration
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/resync"
-        method: POST
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-          zone: "{{ dns_server__cluster_catalog }}"
-        return_content: true
-      register: dns_server__cluster_catalog_resync
-      failed_when: dns_server__cluster_catalog_resync.json.status == 'error'
-      changed_when: false
-      when:
-        - dns_server_cluster_enabled | bool
-        - not (dns_server__is_primary | bool)
-        - dns_server__deleted_legacy_zones is changed
-
-    - name: Build list of non-internal Primary zones to sync
-      ansible.builtin.set_fact:
-        dns_server__zones_to_sync: >-
-          {%- set ns = namespace(zones=[]) -%}
-          {%- for zone in dns_server__primary_zones_list.json.response.zones -%}
-            {%- if zone.type == 'Primary' and not (zone.internal | default(false)) -%}
-              {%- set ns.zones = ns.zones + [zone] -%}
-            {%- endif -%}
-          {%- endfor -%}
-          {{ ns.zones }}
-      when:
-        - not (dns_server_cluster_enabled | bool)
-        - not (dns_server__is_primary | bool)
-
-    - name: Create missing Secondary zones discovered on primary
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/create"
-        method: GET
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-          zone: "{{ item.name }}"
-          type: Secondary
-          primaryNameServerAddresses: "{{ dns_server__primary_node_ip }}"
-        return_content: true
-      register: dns_server__discovered_zone_result
-      failed_when:
-        - dns_server__discovered_zone_result.json.status == 'error'
-        - "'Zone already exists' not in (dns_server__discovered_zone_result.json.errorMessage | default(''))"
-      changed_when: dns_server__discovered_zone_result.json.status == 'ok'
-      when:
-        - not (dns_server_cluster_enabled | bool)
-        - not (dns_server__is_primary | bool)
-      loop: "{{ dns_server__zones_to_sync | default([]) }}"
-      loop_control:
-        label: "{{ item.name }}"
-
-    - name: Resync all Secondary zones from primary
-      ansible.builtin.uri:
-        url: "http://localhost:{{ dns_server_ui_port }}/api/zones/resync"
-        method: GET
-        body_format: form-urlencoded
-        body:
-          token: "{{ dns_server__auth.json.token }}"
-          zone: "{{ item.name }}"
-        return_content: true
-      register: dns_server__resync_result
-      failed_when: dns_server__resync_result.json.status == 'error'
-      changed_when: false
-      when:
-        - not (dns_server_cluster_enabled | bool)
-        - not (dns_server__is_primary | bool)
-      loop: "{{ dns_server__zones_to_sync | default([]) }}"
-      loop_control:
-        label: "{{ item.name }}"
+    - name: Show DNS zone reconciliation summary  # noqa: no-handler
+      ansible.builtin.debug:
+        var: dns_server__reconcile_summary
+      vars:
+        dns_server__reconcile_summary: "{{ dns_server__reconcile_result.stdout | from_json }}"
+      when: (dns_server__reconcile_result.stdout | from_json).changed | bool

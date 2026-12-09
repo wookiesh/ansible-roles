@@ -33,6 +33,35 @@
       register: dns_server__current_settings
       no_log: true
 
+    - name: Ensure web service listens on configured local addresses
+      ansible.builtin.uri:
+        url: "http://localhost:{{ dns_server_ui_port }}/api/settings/set"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          token: "{{ dns_server__technitium_auth.json.token }}"
+          webServiceLocalAddresses: "{{ dns_server_web_service_local_addresses | join(',') }}"
+        return_content: true
+      register: dns_server__web_addr_result
+      failed_when: dns_server__web_addr_result.json.status == 'error'
+      changed_when: dns_server__web_addr_result.json.status == 'ok'
+      when:
+        - dns_server_web_service_local_addresses | length > 0
+        - (dns_server__current_settings.json.response.webServiceLocalAddresses | default([]) | sort)
+          != (dns_server_web_service_local_addresses | sort)
+
+    - name: Pause briefly for web service restart after address update  # noqa: no-handler
+      ansible.builtin.pause:
+        seconds: 2
+      when: dns_server__web_addr_result is changed
+
+    - name: Wait for Technitium API after address update  # noqa: no-handler
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ dns_server_ui_port }}"
+        timeout: 60
+      when: dns_server__web_addr_result is changed
+
     - name: Set proxy real IP header
       ansible.builtin.uri:
         url: "http://localhost:{{ dns_server_ui_port }}/api/settings/set"
@@ -77,6 +106,9 @@
       when:
         - dns_server_dot_enabled | bool
         - dns_server_tls_cert_dir | length > 0
+        - >-
+          not (dns_server__current_settings.json.response.enableDnsOverTls | default(false) | bool)
+          or (dns_server__current_settings.json.response.dnsTlsCertificatePath | default('', true)) != '/certs/dot.pfx'
         - dns_server__dot_pfx_current.rc != 0
       notify: Restart technitium
 
@@ -97,6 +129,9 @@
       when:
         - dns_server_dot_enabled | bool
         - dns_server_tls_cert_dir | length > 0
+        - >-
+          not (dns_server__current_settings.json.response.enableDnsOverTls | default(false) | bool)
+          or (dns_server__current_settings.json.response.dnsTlsCertificatePath | default('', true)) != '/certs/dot.pfx'
 
     - name: Set upstream forwarders
       ansible.builtin.uri:
@@ -127,12 +162,12 @@
         body_format: form-urlencoded
         body:
           token: "{{ dns_server__technitium_auth.json.token }}"
-          zoneTransferAllowedNetworks: "{{ _peer_ip }}"
-          notifyAllowedNetworks: "{{ _peer_ip }}"
+          zoneTransferAllowedNetworks: "{{ dns_server__peer_ip }}"
+          notifyAllowedNetworks: "{{ dns_server__peer_ip }}"
         return_content: true
       vars:
-        _peer_index: "{{ 1 if inventory_hostname == groups[dns_server_group_name][0] else 0 }}"
-        _peer_ip: "{{ hostvars[groups[dns_server_group_name][_peer_index | int]].ansible_host }}"
+        dns_server__peer_index: "{{ 1 if inventory_hostname == groups[dns_server_group_name][0] else 0 }}"
+        dns_server__peer_ip: "{{ hostvars[groups[dns_server_group_name][dns_server__peer_index | int]].ansible_host }}"
       register: dns_server__zt_result
       failed_when: dns_server__zt_result.json.status == 'error'
       changed_when: dns_server__zt_result.json.status == 'ok'
@@ -141,6 +176,6 @@
         - groups[dns_server_group_name] | length > 1
         - >-
           (dns_server__current_settings.json.response.zoneTransferAllowedNetworks | default([]) | join(','))
-            != _peer_ip
+            != dns_server__peer_ip
           or (dns_server__current_settings.json.response.notifyAllowedNetworks | default([]) | join(','))
-            != _peer_ip
+            != dns_server__peer_ip

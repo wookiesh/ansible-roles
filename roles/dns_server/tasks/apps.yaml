@@ -36,6 +36,12 @@
       register: dns_server__installed_apps
       no_log: true
 
+    - name: Extract installed app names
+      check_mode: false
+      ansible.builtin.set_fact:
+        dns_server__installed_app_names: >-
+          {{ dns_server__installed_apps.json.response.apps | default([]) | map(attribute='name') | list }}
+
     - name: Download app zip on controller
       ansible.builtin.get_url:
         url: "{{ item.url }}"
@@ -44,7 +50,7 @@
       delegate_to: localhost
       become: false  # the controller user must not need sudo to write /tmp
       run_once: true
-      when: item.name not in (dns_server__installed_apps.json.response | default([]))
+      when: item.name not in dns_server__installed_app_names
       loop: "{{ dns_server_apps }}"
       loop_control:
         label: "{{ item.name }}"
@@ -54,7 +60,9 @@
         src: "/tmp/technitium_app_{{ item.name | regex_replace('[^a-zA-Z0-9]', '_') }}.zip"
         dest: "/tmp/technitium_app_{{ item.name | regex_replace('[^a-zA-Z0-9]', '_') }}.zip"
         mode: "0644"
-      when: item.name not in (dns_server__installed_apps.json.response | default([]))
+      when:
+        - item.name not in dns_server__installed_app_names
+        - not ansible_check_mode
       loop: "{{ dns_server_apps }}"
       loop_control:
         label: "{{ item.name }}"
@@ -71,7 +79,7 @@
       failed_when:
         - dns_server__install_result.rc != 0 or (dns_server__install_result.stdout | from_json).status == 'error'
         - "'already exists' not in (dns_server__install_result.stdout | from_json).errorMessage | default('')"
-      when: item.name not in (dns_server__installed_apps.json.response | map(attribute='name') | list | default([]))
+      when: item.name not in dns_server__installed_app_names
       loop: "{{ dns_server_apps }}"
       loop_control:
         label: "{{ item.name }}"
@@ -80,6 +88,7 @@
       ansible.builtin.file:
         path: "/tmp/technitium_app_{{ item.name | regex_replace('[^a-zA-Z0-9]', '_') }}.zip"
         state: absent
+      when: item.name not in dns_server__installed_app_names
       loop: "{{ dns_server_apps }}"
       loop_control:
         label: "{{ item.name }}"
@@ -88,6 +97,7 @@
       ansible.builtin.file:
         path: "/tmp/technitium_app_{{ item.name | regex_replace('[^a-zA-Z0-9]', '_') }}.zip"
         state: absent
+      when: item.name not in dns_server__installed_app_names
       loop: "{{ dns_server_apps }}"
       loop_control:
         label: "{{ item.name }}"

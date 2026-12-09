@@ -8,6 +8,7 @@ dns_server_compose_file: "{{ dns_server_install_dir }}/compose.yaml"
 dns_server_bind_ip: "0.0.0.0"
 dns_server_ui_port: 5380
 dns_server_tls_port: 53443
+dns_server_web_service_local_addresses: ["[::]"]
 
 # Clustering (Technitium v14+, requires direct HTTPS between nodes on dns_server_tls_port)
 dns_server_cluster_enabled: false

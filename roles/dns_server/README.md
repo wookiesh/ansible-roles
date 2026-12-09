@@ -21,12 +21,13 @@ Binds port 53 to `0.0.0.0` so the Keepalived VIP (secondary address) is also rea
 | `dns_server_bind_ip` | `0.0.0.0` | IP to bind ports 53, 853, and 53443 on |
 | `dns_server_ui_port` | `5380` | Internal HTTP port for the management UI |
 | `dns_server_tls_port` | `53443` | HTTPS port for Technitium clustering inter-node communication |
+| `dns_server_web_service_local_addresses` | `["[::]"]` | Web service bind addresses inside the container (ensures `0.0.0.0`/`[::]` reachable from Traefik and cluster peers) |
 | `dns_server_domain` | `{{ inventory_hostname }}.{{ server_domain }}` | Traefik hostname (per-node dashboard) |
 | `dns_server_ui_domain` | `technitium.{{ inventory_hostname }}.{{ server_domain }}` | Alt hostname for UI |
 | `dns_server_vip_domain` | `""` | Optional shared VIP domain exposed on both nodes |
 | `dns_server_timezone` | `{{ timezone \| default('Europe/Luxembourg') }}` | Container timezone |
 | `dns_server_network` | `{{ traefik_network_name }}` | External Traefik network |
-| `dns_server_admin_password` | — | Technitium admin password (from vault) |
+| `dns_server_admin_password` | (required) | Technitium admin password (from vault) |
 | `dns_server_real_ip_header` | `""` | HTTP header for real client IP when behind a reverse proxy |
 
 ### Upstream forwarders
@@ -103,7 +104,7 @@ Supported zone types: `Primary`, `Secondary`, `Stub`, `Forwarder`, `SecondaryFor
 
 **PTR auto-creation**: every A record (static or from `auto_a_records_from_groups`) automatically creates its reverse PTR record and the corresponding reverse zone if it doesn't exist (`ptr: true`, `createPtrZone: true`). No need to define reverse zones manually.
 
-**Secondary zone sync**: the secondary node authenticates to the primary's API, lists all non-internal Primary zones, creates any missing Secondary zones, then resyncs all of them. This covers zones auto-created by PTR expansion and any manually added zones.
+**Secondary zone sync**: when clustering is disabled, the secondary node authenticates to the primary's API and `files/reconcile_zones.py` creates and resyncs any missing Secondary zones (including auto-created PTR zones). Zone, record, and catalog reconciliation is batched in a single Python execution on each node (`files/reconcile_zones.py`) for fast, idempotent runs.
 
 ### Security / hardening
 
