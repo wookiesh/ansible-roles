@@ -23,6 +23,7 @@ server_unattended_upgrades_automatic_reboot_with_users: false
 server_unattended_upgrades_automatic_reboot_time: "03:00"
 
 # Apticron Notifications
+# false also purges the package (and /etc/apticron) from hosts that still have it
 server_apticron_enabled: false
 server_apticron_email: root
 server_apticron_notify_hold: true
