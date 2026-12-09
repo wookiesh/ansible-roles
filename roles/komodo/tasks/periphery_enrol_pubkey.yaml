@@ -1,0 +1,153 @@
+---
+# Public-key enrolment. The Periphery private key is generated on this host and never leaves it.
+# The Server resource is created (or its public key updated) on Core with a service-user API key,
+# so Core accepts the Periphery without the manual "accept attempted key" step and without any
+# local admin login. Core API: POST <url>/read|write/<Request>, headers X-Api-Key / X-Api-Secret.
+- name: Assert the Komodo service-user API key is provided
+  ansible.builtin.assert:
+    that:
+      - komodo_api_key | default('') | length > 0
+      - komodo_api_secret | default('') | length > 0
+    fail_msg: >-
+      Periphery enrolment ('pubkey') needs a Komodo service-user API key: set komodo_api_key and
+      komodo_api_secret (vault_komodo_api_key / vault_komodo_api_secret). Bootstrapping order: deploy
+      Core (--tags komodo_core), log in as the break-glass admin, create a service user and its API
+      key in the UI, store them in the vault, then run the role again (see the role README).
+    quiet: true
+
+- name: Create Komodo Periphery keys directory
+  ansible.builtin.file:
+    path: "{{ komodo_periphery_keys_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+
+# X25519 PKCS#8 PEM is the format Periphery loads (mogh_pki key/private.rs, OID_X25519).
+- name: Generate the Komodo Periphery private key (kept on this host)
+  ansible.builtin.command:
+    cmd: openssl genpkey -algorithm X25519 -out {{ komodo_periphery_keys_dir }}/periphery.key
+    creates: "{{ komodo_periphery_keys_dir }}/periphery.key"
+  become: true
+
+- name: Restrict the Komodo Periphery private key to root
+  ansible.builtin.file:
+    path: "{{ komodo_periphery_keys_dir }}/periphery.key"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+
+- name: Read back the Komodo Periphery public key
+  ansible.builtin.command:
+    cmd: openssl pkey -in {{ komodo_periphery_keys_dir }}/periphery.key -pubout
+  register: komodo_periphery_pubkey_pem
+  changed_when: false
+  check_mode: false
+  become: true
+  no_log: true
+
+# Core stores and compares the key as SPKI base64 DER, i.e. the PEM body without header/footer.
+- name: Set the Komodo Periphery public key fact
+  ansible.builtin.set_fact:
+    komodo_periphery_public_key: "{{ komodo_periphery_pubkey_pem.stdout_lines[1:-1] | join('') }}"
+  when: not ansible_check_mode
+
+- name: Get the Komodo Core public key from Core (delegated to {{ komodo_core_host }})
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/read/GetCoreInfo"
+    method: POST
+    body_format: json
+    headers:
+      x-api-key: "{{ komodo_api_key }}"
+      x-api-secret: "{{ komodo_api_secret }}"
+    body: {}
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  register: komodo_core_info
+  delegate_to: "{{ komodo_core_host }}"
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - komodo_core_public_key | length == 0
+
+- name: Set the pinned Komodo Core public key fact
+  ansible.builtin.set_fact:
+    komodo_core_public_key_effective: "{{ komodo_core_public_key if komodo_core_public_key | length > 0 else komodo_core_info.json.public_key }}"
+  when: not ansible_check_mode
+
+- name: List servers known to Komodo Core (delegated to {{ komodo_core_host }})
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/read/ListServers"
+    method: POST
+    body_format: json
+    headers:
+      x-api-key: "{{ komodo_api_key }}"
+      x-api-secret: "{{ komodo_api_secret }}"
+    body:
+      limit: 0
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  register: komodo_servers
+  delegate_to: "{{ komodo_core_host }}"
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Create the Server on Komodo Core with this Periphery public key (delegated to {{ komodo_core_host }})
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/write/CreateServer"
+    method: POST
+    body_format: json
+    headers:
+      x-api-key: "{{ komodo_api_key }}"
+      x-api-secret: "{{ komodo_api_secret }}"
+    body:
+      name: "{{ inventory_hostname }}"
+      config:
+        enabled: true
+      public_key: "{{ komodo_periphery_public_key }}"
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  delegate_to: "{{ komodo_core_host }}"
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - inventory_hostname not in (komodo_servers.json | map(attribute='name') | list)
+
+# ListServers only reports the key Periphery announced, GetServer returns the stored expected one.
+- name: Get the Server stored on Komodo Core (delegated to {{ komodo_core_host }})
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/read/GetServer"
+    method: POST
+    body_format: json
+    headers:
+      x-api-key: "{{ komodo_api_key }}"
+      x-api-secret: "{{ komodo_api_secret }}"
+    body:
+      server: "{{ inventory_hostname }}"
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  register: komodo_server
+  delegate_to: "{{ komodo_core_host }}"
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Update the Server public key on Komodo Core when it differs (delegated to {{ komodo_core_host }})
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/write/UpdateServerPublicKey"
+    method: POST
+    body_format: json
+    headers:
+      x-api-key: "{{ komodo_api_key }}"
+      x-api-secret: "{{ komodo_api_secret }}"
+    body:
+      server: "{{ inventory_hostname }}"
+      public_key: "{{ komodo_periphery_public_key }}"
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  delegate_to: "{{ komodo_core_host }}"
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - komodo_server.json.info.public_key != komodo_periphery_public_key

@@ -1,0 +1,62 @@
+---
+# Legacy enrolment: logs in as the local admin, which automation should not do. Prefer pubkey.
+- name: Log in to Komodo Core as admin (delegated to {{ komodo_core_host }})
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/auth/login/LoginLocalUser"
+    method: POST
+    body_format: json
+    body:
+      username: "{{ komodo_admin_username }}"
+      password: "{{ komodo_admin_password }}"
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  register: komodo_login
+  delegate_to: "{{ komodo_core_host }}"
+  retries: 5
+  delay: 3
+  until: komodo_login.status == 200
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - komodo_local_auth | bool
+
+- name: List servers already known to Komodo Core (delegated to {{ komodo_core_host }})
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/read/ListServers"
+    method: POST
+    body_format: json
+    headers:
+      authorization: "{{ komodo_login.json.data.jwt }}"
+    body:
+      limit: 0
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  register: komodo_servers
+  delegate_to: "{{ komodo_core_host }}"
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - komodo_local_auth | bool
+
+# An onboarding key is only needed for the first connection; once the server
+# exists, periphery authenticates with its own keys (the keys volume). Creating
+# one per run piled up never-expiring keys and recreated periphery every time.
+- name: Create onboarding key for this host (delegated to {{ komodo_core_host }})
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/write/CreateOnboardingKey"
+    method: POST
+    body_format: json
+    headers:
+      authorization: "{{ komodo_login.json.data.jwt }}"
+    body:
+      name: "{{ inventory_hostname }}"
+      expires: 0
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  register: komodo_onboarding
+  delegate_to: "{{ komodo_core_host }}"
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - komodo_local_auth | bool
+    - inventory_hostname not in (komodo_servers.json | default([]) | map(attribute='name') | list)

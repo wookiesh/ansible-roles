@@ -16,7 +16,7 @@ komodo_core_deploy_mode: "compose"
 
 # 'core' on exactly one host (the central server), 'periphery' everywhere else
 komodo_mode: "periphery"
-# Inventory hostname of the 'core' host, used by periphery hosts to delegate onboarding-key creation
+# Inventory hostname of the 'core' host, used by periphery hosts to delegate the Core API calls
 komodo_core_host: "vm-docker"
 
 komodo_db_username: "komodo"
@@ -29,9 +29,18 @@ komodo_jwt_secret: "{{ vault_komodo_jwt_secret }}"
 # secret. To keep an existing Core identity, reuse the content of the former keys/core.key.
 komodo_core_private_key: "{{ vault_komodo_core_private_key }}"
 
-# Local (username/password) login. Periphery onboarding through the Core API logs in
-# as the local admin, so with `false` the role skips that step (see README).
+# Local (username/password) login. Kept ON for ONE break-glass admin account only
+# (komodo_admin_username / komodo_admin_password, created by Core on first start, human use only,
+# credentials in the team password manager). Automation must never log in with it: Periphery
+# enrolment uses a service-user API key (komodo_api_key / komodo_api_secret) instead.
+# Normal users come through OIDC.
 komodo_local_auth: true
+# Block local self-registration (Sign Up). Sets KOMODO_DISABLE_LOCAL_USER_REGISTRATION, which only
+# affects local accounts (the init admin is still created on first start, the check is skipped
+# while no user exists). Deliberately NOT the global KOMODO_DISABLE_USER_REGISTRATION, which would
+# also block first-time OIDC logins. Core also gets KOMODO_ENABLE_NEW_USERS=false: a new OIDC user
+# is created disabled until an admin enables it.
+komodo_disable_local_registration: true
 
 # Generic OIDC login (any OpenID Connect provider: Authentik, Entra ID, Keycloak...).
 # Register the redirect URI https://{{ komodo_domain }}/auth/oidc/callback at the provider.
@@ -56,10 +65,31 @@ komodo_periphery_dns: []
 # Values must come from the inventory vault.
 komodo_periphery_secrets: {}
 
-# Optional onboarding key for a host when the role cannot mint one (local auth disabled).
+# How a Periphery host is enrolled in Core:
+#   pubkey:         the Periphery private key (X25519, PKCS#8 PEM) is generated on the host and never
+#                   leaves it. The role reads back the public key and creates/updates the Server on
+#                   Core through the API with a service-user API key (komodo_api_key/secret), with the
+#                   public key preset, so no manual approval and no admin login are involved.
+#   onboarding_key: legacy. The role logs in as the local admin (needs komodo_local_auth) and mints an
+#                   onboarding key, or uses komodo_periphery_onboarding_key.
+komodo_periphery_enrolment: "pubkey"
+
+# Service-user API key, created in the Komodo UI after Core is up (see README, "Bootstrapping").
+# Needs permission to create Servers and Write on them (or admin). Required with `pubkey`.
+komodo_api_key: "{{ vault_komodo_api_key | default('') }}"
+komodo_api_secret: "{{ vault_komodo_api_secret | default('') }}"
+
+# Core public key pinned on Periphery (PERIPHERY_CORE_PUBLIC_KEYS, SPKI base64 or PEM).
+# Empty = read from Core (GetCoreInfo.public_key) through the API at enrolment time.
+komodo_core_public_key: ""
+
+# Host directory holding the Periphery private key (pubkey enrolment), mounted at /config/keys.
+komodo_periphery_keys_dir: "{{ komodo_install_dir }}/keys"
+
+# Onboarding key for a host when the role cannot mint one (onboarding_key enrolment, local auth off).
 komodo_periphery_onboarding_key: ""
 
-# URL of the Core API as seen from the 'core' host (used to mint onboarding keys).
+# URL of the Core API as seen from the 'core' host (used for the enrolment API calls).
 komodo_core_api_url: "{{ 'http://127.0.0.1:9120' if komodo_core_deploy_mode == 'compose' else 'https://' ~ komodo_domain }}"
 komodo_core_api_validate_certs: true
 

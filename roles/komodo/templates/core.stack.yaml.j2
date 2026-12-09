@@ -59,6 +59,8 @@ services:
       KOMODO_HOST: https://{{ komodo_domain }}
       KOMODO_TITLE: Komodo
       KOMODO_LOCAL_AUTH: "{{ komodo_local_auth | bool | lower }}"
+      KOMODO_DISABLE_LOCAL_USER_REGISTRATION: "{{ komodo_disable_local_registration | bool | lower }}"
+      KOMODO_ENABLE_NEW_USERS: "false"
 {% if komodo_local_auth | bool %}
       KOMODO_INIT_ADMIN_USERNAME: {{ komodo_admin_username | replace('$', '$$') | to_json }}
       KOMODO_INIT_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
