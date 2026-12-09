@@ -1,11 +1,18 @@
 ---
-komodo_image_tag: "2"
-komodo_mongo_image: "mongo:7"
+# Pinned tags (no floating tag): bump deliberately after reading the release notes.
+komodo_image_tag: "2.3.4"
+komodo_mongo_image: "mongo:7.0.50"
 
 komodo_install_dir: "{{ docker_host_services_root | default('/opt/docker') }}/komodo"
 komodo_network: "{{ traefik_network_name | default('traefik_public') }}"
 komodo_domain: "komodo.{{ server_domain }}"
 komodo_timezone: "Europe/Brussels"
+
+# How Core + MongoDB are deployed on the 'core' host:
+#   compose: plain Docker Compose project (Core, Mongo and a local Periphery), published on 127.0.0.1:9120
+#   swarm:   Docker Swarm stack (Core + Mongo only), the 'core' host must be a swarm manager.
+#            Every host, the core host included, then runs a standalone Periphery container.
+komodo_core_deploy_mode: "compose"
 
 # 'core' on exactly one host (the central server), 'periphery' everywhere else
 komodo_mode: "periphery"
@@ -19,8 +26,13 @@ komodo_admin_password: "{{ vault_komodo_admin_password }}"
 komodo_webhook_secret: "{{ vault_komodo_webhook_secret }}"
 komodo_jwt_secret: "{{ vault_komodo_jwt_secret }}"
 
-# OIDC login via Authentik. Provider/Application created manually in Authentik
-# (redirect URI: https://{{ komodo_domain }}/auth/oidc/callback).
+# Local (username/password) login. Periphery onboarding through the Core API logs in
+# as the local admin, so with `false` the role skips that step (see README).
+komodo_local_auth: true
+
+# Generic OIDC login (any OpenID Connect provider: Authentik, Entra ID, Keycloak...).
+# Register the redirect URI https://{{ komodo_domain }}/auth/oidc/callback at the provider.
+# komodo_oidc_provider is the issuer URL, without the .well-known suffix.
 komodo_oidc_enabled: true
 komodo_oidc_provider: "https://auth.miom.be/application/o/komodo/"
 komodo_oidc_client_id: "0hhSJZXzXqXTheCDZQMqV9iDtihDIiG2eaCQUlIK"
@@ -34,3 +46,30 @@ komodo_periphery_root_directory: "/etc/komodo"
 # Optional custom DNS servers for the Periphery container (Docker Compose `dns:`
 # key). Empty by default (container follows the host's normal resolver).
 komodo_periphery_dns: []
+
+# Periphery-based secrets, rendered into a root-only (0600) Periphery config file under the
+# [secrets] section and mounted read-only into the Periphery container. Stacks reference them
+# with [[KEY]] and Komodo never stores the values. Empty dict = no file, no mount.
+# Values must come from the inventory vault.
+komodo_periphery_secrets: {}
+
+# Optional onboarding key for a host when the role cannot mint one (local auth disabled).
+komodo_periphery_onboarding_key: ""
+
+# URL of the Core API as seen from the 'core' host (used to mint onboarding keys).
+komodo_core_api_url: "{{ 'http://127.0.0.1:9120' if komodo_core_deploy_mode == 'compose' else 'https://' ~ komodo_domain }}"
+komodo_core_api_validate_certs: true
+
+# --- Swarm mode (komodo_core_deploy_mode: swarm) ---
+komodo_swarm_stack_name: "komodo"
+# Mandatory: MongoDB data lives on a node-local named volume, so the service must be pinned
+# to one node, e.g. ["node.hostname == my-node"] or ["node.labels.komodo-mongo == true"].
+komodo_swarm_mongo_placement_constraints: []
+komodo_swarm_core_placement_constraints: []
+komodo_swarm_traefik_entrypoints: "websecure"
+komodo_swarm_traefik_middlewares:
+  - "internal-only@file"
+# Leave empty when certificates are provided through Traefik's file provider.
+komodo_swarm_traefik_certresolver: ""
+# Core's private key must survive rescheduling, keep it on storage shared by all nodes.
+komodo_swarm_keys_dir: "{{ komodo_install_dir }}/keys"

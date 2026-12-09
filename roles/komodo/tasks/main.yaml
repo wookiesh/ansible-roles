@@ -1,8 +1,18 @@
 ---
-- name: Import Komodo core tasks
+- name: Import Komodo core tasks (compose)
   ansible.builtin.import_tasks: core.yaml
-  when: komodo_mode == "core"
+  when:
+    - komodo_mode == "core"
+    - komodo_core_deploy_mode == "compose"
 
+- name: Import Komodo core tasks (swarm)
+  ansible.builtin.import_tasks: core_swarm.yaml
+  when:
+    - komodo_mode == "core"
+    - komodo_core_deploy_mode == "swarm"
+
+# In swarm mode the stack holds Core + Mongo only, so the core host runs a
+# standalone Periphery like every other host.
 - name: Import Komodo periphery tasks
   ansible.builtin.import_tasks: periphery.yaml
-  when: komodo_mode == "periphery"
+  when: komodo_mode == "periphery" or komodo_core_deploy_mode == "swarm"

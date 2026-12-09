@@ -1,0 +1,55 @@
+---
+- name: Assert MongoDB is pinned to a node (node-local volume)
+  ansible.builtin.assert:
+    that:
+      - komodo_swarm_mongo_placement_constraints | length > 0
+    fail_msg: >-
+      komodo_swarm_mongo_placement_constraints must pin MongoDB to one node,
+      its data is on a node-local volume.
+
+- name: Create Komodo install directory
+  ansible.builtin.file:
+    path: "{{ komodo_install_dir }}"
+    state: directory
+    owner: root
+    group: "{{ docker_host_services_group | default('docker') }}"
+    mode: "2775"
+  become: true
+
+- name: Create Komodo Core keys directory (shared storage)
+  ansible.builtin.file:
+    path: "{{ komodo_swarm_keys_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+
+- name: Deploy Komodo Core stack file
+  diff: false  # the file embeds secrets
+  ansible.builtin.template:
+    src: core.stack.yaml.j2
+    dest: "{{ komodo_install_dir }}/stack.yaml"
+    owner: root
+    group: "{{ docker_host_services_group | default('docker') }}"
+    mode: "0640"
+  become: true
+
+- name: Deploy Komodo Core (swarm stack)
+  ansible.builtin.command: docker stack deploy -c stack.yaml {{ komodo_swarm_stack_name }}
+  args:
+    chdir: "{{ komodo_install_dir }}"
+  register: komodo_stack_result
+  changed_when: ((komodo_stack_result.stdout | default('')) | regex_search('(Updating|Creating)')) is not none
+  when: not ansible_check_mode
+
+- name: Wait for Komodo Core API to be reachable
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/version"
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  register: komodo_core_health
+  until: komodo_core_health.status == 200
+  retries: 40
+  delay: 5
+  when: not ansible_check_mode

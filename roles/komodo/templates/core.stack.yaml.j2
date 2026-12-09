@@ -1,0 +1,89 @@
+{# '$' is escaped and values JSON-quoted because `docker stack deploy` interpolates variables in the file #}
+{% macro esc(v) %}{{ v | string | replace('$', '$$') | to_json }}{% endmacro %}
+services:
+  mongo:
+    image: {{ komodo_mongo_image }}
+    command: --quiet --wiredTigerCacheSizeGB 0.25
+    networks:
+      - internal
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: {{ esc(komodo_db_username) }}
+      MONGO_INITDB_ROOT_PASSWORD: {{ esc(komodo_db_password) }}
+    deploy:
+      mode: replicated
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+      update_config:
+        order: stop-first
+      placement:
+        constraints:
+{% for constraint in komodo_swarm_mongo_placement_constraints %}
+          - {{ constraint | to_json }}
+{% endfor %}
+
+  core:
+    image: ghcr.io/moghtech/komodo-core:{{ komodo_image_tag }}
+    init: true
+    networks:
+      - internal
+      - {{ komodo_network }}
+    volumes:
+      - {{ komodo_swarm_keys_dir }}:/config/keys
+    environment:
+      KOMODO_DATABASE_ADDRESS: {{ komodo_swarm_stack_name }}_mongo:27017
+      KOMODO_DATABASE_USERNAME: {{ esc(komodo_db_username) }}
+      KOMODO_DATABASE_PASSWORD: {{ esc(komodo_db_password) }}
+      KOMODO_HOST: https://{{ komodo_domain }}
+      KOMODO_TITLE: Komodo
+      KOMODO_LOCAL_AUTH: "{{ komodo_local_auth | bool | lower }}"
+{% if komodo_local_auth | bool %}
+      KOMODO_INIT_ADMIN_USERNAME: {{ esc(komodo_admin_username) }}
+      KOMODO_INIT_ADMIN_PASSWORD: {{ esc(komodo_admin_password) }}
+{% endif %}
+      KOMODO_WEBHOOK_SECRET: {{ esc(komodo_webhook_secret) }}
+      KOMODO_JWT_SECRET: {{ esc(komodo_jwt_secret) }}
+{% if komodo_oidc_enabled %}
+      KOMODO_OIDC_ENABLED: "true"
+      KOMODO_OIDC_PROVIDER: "{{ komodo_oidc_provider }}"
+      KOMODO_OIDC_CLIENT_ID: "{{ komodo_oidc_client_id }}"
+      KOMODO_OIDC_CLIENT_SECRET: {{ esc(komodo_oidc_client_secret) }}
+      KOMODO_OIDC_USE_FULL_EMAIL: "{{ komodo_oidc_use_full_email | default(false) | lower }}"
+{% endif %}
+      TZ: {{ komodo_timezone }}
+    deploy:
+      mode: replicated
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+{% if komodo_swarm_core_placement_constraints | length > 0 %}
+      placement:
+        constraints:
+{% for constraint in komodo_swarm_core_placement_constraints %}
+          - {{ constraint | to_json }}
+{% endfor %}
+{% endif %}
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.komodo.rule=Host(`{{ komodo_domain }}`)"
+        - "traefik.http.routers.komodo.entrypoints={{ komodo_swarm_traefik_entrypoints }}"
+{% if komodo_swarm_traefik_middlewares | length > 0 %}
+        - "traefik.http.routers.komodo.middlewares={{ komodo_swarm_traefik_middlewares | join(',') }}"
+{% endif %}
+{% if komodo_swarm_traefik_certresolver %}
+        - "traefik.http.routers.komodo.tls.certresolver={{ komodo_swarm_traefik_certresolver }}"
+{% endif %}
+        - "traefik.http.services.komodo.loadbalancer.server.port=9120"
+
+networks:
+  internal:
+    driver: overlay
+  {{ komodo_network }}:
+    external: true
+
+volumes:
+  mongo-data:
+  mongo-config:

@@ -1,39 +1,59 @@
 ---
+- name: Wait for Komodo Core API to be reachable (delegated to {{ komodo_core_host }})
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/version"
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  delegate_to: "{{ komodo_core_host }}"
+  register: komodo_core_wait
+  until: komodo_core_wait.status == 200
+  retries: 40
+  delay: 5
+  when:
+    - not ansible_check_mode
+    - komodo_core_deploy_mode == "swarm"
+
 - name: Log in to Komodo Core as admin (delegated to {{ komodo_core_host }})
   ansible.builtin.uri:
-    url: "http://127.0.0.1:9120/auth/login/LoginLocalUser"
+    url: "{{ komodo_core_api_url }}/auth/login/LoginLocalUser"
     method: POST
     body_format: json
     body:
       username: "{{ komodo_admin_username }}"
       password: "{{ komodo_admin_password }}"
     status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
   register: komodo_login
   delegate_to: "{{ komodo_core_host }}"
   retries: 5
   delay: 3
   until: komodo_login.status == 200
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - komodo_local_auth | bool
 
 - name: List servers already known to Komodo Core (delegated to {{ komodo_core_host }})
   ansible.builtin.uri:
-    url: "http://127.0.0.1:9120/read/ListServers"
+    url: "{{ komodo_core_api_url }}/read/ListServers"
     method: POST
     body_format: json
     headers:
       authorization: "{{ komodo_login.json.data.jwt }}"
     body: {}
     status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
   register: komodo_servers
   delegate_to: "{{ komodo_core_host }}"
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - komodo_local_auth | bool
 
 # An onboarding key is only needed for the first connection; once the server
 # exists, periphery authenticates with its own keys (the keys volume). Creating
 # one per run piled up never-expiring keys and recreated periphery every time.
 - name: Create onboarding key for this host (delegated to {{ komodo_core_host }})
   ansible.builtin.uri:
-    url: "http://127.0.0.1:9120/write/CreateOnboardingKey"
+    url: "{{ komodo_core_api_url }}/write/CreateOnboardingKey"
     method: POST
     body_format: json
     headers:
@@ -42,10 +62,12 @@
       name: "{{ inventory_hostname }}"
       expires: 0
     status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
   register: komodo_onboarding
   delegate_to: "{{ komodo_core_host }}"
   when:
     - not ansible_check_mode
+    - komodo_local_auth | bool
     - inventory_hostname not in (komodo_servers.json | default([]) | map(attribute='name') | list)
 
 - name: Create Komodo install directory
@@ -66,6 +88,9 @@
     mode: "2775"
   become: true
 
+- name: Import Komodo Periphery secrets tasks
+  ansible.builtin.import_tasks: periphery_secrets.yaml
+
 - name: Deploy Komodo Periphery compose file
   diff: false  # the file embeds secrets (API token, onboarding key)
   ansible.builtin.template:
@@ -76,10 +101,11 @@
     mode: "0640"
   become: true
   vars:
-    komodo_periphery_onboarding_key: "{{ komodo_onboarding.json.private_key | default('') }}"
+    komodo_periphery_onboarding_key_effective: "{{ komodo_onboarding.json.private_key | default(komodo_periphery_onboarding_key) }}"
 
 - name: Deploy Komodo Periphery
   community.docker.docker_compose_v2:
     project_src: "{{ komodo_install_dir }}"
     state: present
+    recreate: "{{ 'always' if (komodo_periphery_secrets_file.changed | default(false)) else 'auto' }}"
   when: not ansible_check_mode
