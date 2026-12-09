@@ -1,5 +1,5 @@
-{# '$' is escaped and values JSON-quoted because `docker stack deploy` interpolates variables in the file #}
-{% macro esc(v) %}{{ v | string | replace('$', '$$') | to_json }}{% endmacro %}
+{# No secret value is rendered here: they are Docker Swarm secrets (created in tasks/core_swarm.yaml,
+   versioned names passed in komodo_swarm_secret_names), mounted under /run/secrets and read via *_FILE variables #}
 services:
   mongo:
     image: {{ komodo_mongo_image }}
@@ -10,8 +10,11 @@ services:
       - mongo-data:/data/db
       - mongo-config:/data/configdb
     environment:
-      MONGO_INITDB_ROOT_USERNAME: {{ esc(komodo_db_username) }}
-      MONGO_INITDB_ROOT_PASSWORD: {{ esc(komodo_db_password) }}
+      MONGO_INITDB_ROOT_USERNAME: {{ komodo_db_username | replace('$', '$$') | to_json }}
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - source: db_password
+        target: db_password
     deploy:
       mode: replicated
       replicas: 1
@@ -31,26 +34,42 @@ services:
     networks:
       - internal
       - {{ komodo_network }}
-    volumes:
-      - {{ komodo_swarm_keys_dir }}:/config/keys
+    secrets:
+      - source: core_private_key
+        target: core_private_key
+      - source: db_password
+        target: db_password
+      - source: jwt_secret
+        target: jwt_secret
+      - source: webhook_secret
+        target: webhook_secret
+{% if komodo_local_auth | bool %}
+      - source: admin_password
+        target: admin_password
+{% endif %}
+{% if komodo_oidc_enabled %}
+      - source: oidc_client_secret
+        target: oidc_client_secret
+{% endif %}
     environment:
       KOMODO_DATABASE_ADDRESS: {{ komodo_swarm_stack_name }}_mongo:27017
-      KOMODO_DATABASE_USERNAME: {{ esc(komodo_db_username) }}
-      KOMODO_DATABASE_PASSWORD: {{ esc(komodo_db_password) }}
+      KOMODO_DATABASE_USERNAME: {{ komodo_db_username | replace('$', '$$') | to_json }}
+      KOMODO_DATABASE_PASSWORD_FILE: /run/secrets/db_password
+      KOMODO_PRIVATE_KEY_FILE: /run/secrets/core_private_key
       KOMODO_HOST: https://{{ komodo_domain }}
       KOMODO_TITLE: Komodo
       KOMODO_LOCAL_AUTH: "{{ komodo_local_auth | bool | lower }}"
 {% if komodo_local_auth | bool %}
-      KOMODO_INIT_ADMIN_USERNAME: {{ esc(komodo_admin_username) }}
-      KOMODO_INIT_ADMIN_PASSWORD: {{ esc(komodo_admin_password) }}
+      KOMODO_INIT_ADMIN_USERNAME: {{ komodo_admin_username | replace('$', '$$') | to_json }}
+      KOMODO_INIT_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
 {% endif %}
-      KOMODO_WEBHOOK_SECRET: {{ esc(komodo_webhook_secret) }}
-      KOMODO_JWT_SECRET: {{ esc(komodo_jwt_secret) }}
+      KOMODO_WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+      KOMODO_JWT_SECRET_FILE: /run/secrets/jwt_secret
 {% if komodo_oidc_enabled %}
       KOMODO_OIDC_ENABLED: "true"
       KOMODO_OIDC_PROVIDER: "{{ komodo_oidc_provider }}"
       KOMODO_OIDC_CLIENT_ID: "{{ komodo_oidc_client_id }}"
-      KOMODO_OIDC_CLIENT_SECRET: {{ esc(komodo_oidc_client_secret) }}
+      KOMODO_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
       KOMODO_OIDC_USE_FULL_EMAIL: "{{ komodo_oidc_use_full_email | default(false) | lower }}"
 {% endif %}
       TZ: {{ komodo_timezone }}
@@ -83,6 +102,13 @@ networks:
     driver: overlay
   {{ komodo_network }}:
     external: true
+
+secrets:
+{% for key, name in komodo_swarm_secret_names.items() %}
+  {{ key }}:
+    external: true
+    name: {{ name | to_json }}
+{% endfor %}
 
 volumes:
   mongo-data:

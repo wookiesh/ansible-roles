@@ -25,6 +25,9 @@ komodo_admin_username: "admin"
 komodo_admin_password: "{{ vault_komodo_admin_password }}"
 komodo_webhook_secret: "{{ vault_komodo_webhook_secret }}"
 komodo_jwt_secret: "{{ vault_komodo_jwt_secret }}"
+# Swarm mode only: Core's private key (PEM, `openssl genpkey -algorithm X25519`), stored as a swarm
+# secret. To keep an existing Core identity, reuse the content of the former keys/core.key.
+komodo_core_private_key: "{{ vault_komodo_core_private_key }}"
 
 # Local (username/password) login. Periphery onboarding through the Core API logs in
 # as the local admin, so with `false` the role skips that step (see README).
@@ -71,5 +74,10 @@ komodo_swarm_traefik_middlewares:
   - "internal-only@file"
 # Leave empty when certificates are provided through Traefik's file provider.
 komodo_swarm_traefik_certresolver: ""
-# Core's private key must survive rescheduling, keep it on storage shared by all nodes.
-komodo_swarm_keys_dir: "{{ komodo_install_dir }}/keys"
+# All Komodo secrets (DB password, JWT, webhook, OIDC, admin password, Core private key) are Docker
+# Swarm secrets, never written to disk in clear (stack.yaml holds no secret). Swarm secrets are
+# immutable, so a changed value creates a new "<stack>_<name>_v<N>" secret and the stack is updated
+# to use it. Number of old versions to keep (0 or 1 = only the current one, -1 = all).
+# Caveat: the MongoDB root password only applies on first initialisation of its data volume,
+# rotating komodo_db_password requires changing it in MongoDB first (see README).
+komodo_swarm_secret_versions_to_keep: 2

@@ -16,17 +16,44 @@
     mode: "2775"
   become: true
 
-- name: Create Komodo Core keys directory (shared storage)
-  ansible.builtin.file:
-    path: "{{ komodo_swarm_keys_dir }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0700"
-  become: true
+- name: Build the list of Komodo swarm secrets
+  ansible.builtin.set_fact:
+    komodo_swarm_secrets_data: >-
+      {{
+        {
+          'db_password': komodo_db_password,
+          'jwt_secret': komodo_jwt_secret,
+          'webhook_secret': komodo_webhook_secret,
+          'core_private_key': komodo_core_private_key,
+        }
+        | combine({'admin_password': komodo_admin_password} if komodo_local_auth | bool else {})
+        | combine({'oidc_client_secret': komodo_oidc_client_secret} if komodo_oidc_enabled | bool else {})
+      }}
+  no_log: true
+
+# Swarm secrets are immutable: rolling_versions creates "<name>_v<N>" when the value changes
+# (a label holds a hash of the data) and the stack references the name returned by the module.
+- name: Create Komodo swarm secrets
+  community.docker.docker_secret:
+    name: "{{ komodo_swarm_stack_name }}_{{ item.key }}"
+    data: "{{ item.value }}"
+    rolling_versions: true
+    versions_to_keep: "{{ komodo_swarm_secret_versions_to_keep }}"
+    state: present
+  loop: "{{ komodo_swarm_secrets_data | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: komodo_swarm_secret_results
+  no_log: true
+
+- name: Collect the versioned secret names
+  ansible.builtin.set_fact:
+    komodo_swarm_secret_names: >-
+      {{ dict(komodo_swarm_secrets_data.keys() | list
+         | zip(komodo_swarm_secret_results.results
+               | map(attribute='secret_name', default='pending-check-mode') | list)) }}
 
 - name: Deploy Komodo Core stack file
-  diff: false  # the file embeds secrets
   ansible.builtin.template:
     src: core.stack.yaml.j2
     dest: "{{ komodo_install_dir }}/stack.yaml"

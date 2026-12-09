@@ -18,6 +18,7 @@
   become: true
 
 - name: Deploy Komodo Core compose file
+  diff: false  # the file embeds secrets
   ansible.builtin.template:
     src: core.compose.yaml.j2
     dest: "{{ komodo_install_dir }}/compose.yaml"

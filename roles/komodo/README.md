@@ -12,7 +12,7 @@ Mode is controlled per-host by `komodo_mode`:
 
 - `docker_host` role
 - Traefik reverse proxy on the same Docker network (core host only)
-- `vault_komodo_db_password`, `vault_komodo_admin_password`, `vault_komodo_webhook_secret`, `vault_komodo_jwt_secret`, `vault_komodo_oidc_client_secret` defined in the vault
+- `vault_komodo_db_password`, `vault_komodo_admin_password`, `vault_komodo_webhook_secret`, `vault_komodo_jwt_secret`, `vault_komodo_oidc_client_secret` defined in the vault, plus `vault_komodo_core_private_key` in swarm mode (PEM, `openssl genpkey -algorithm X25519`; to keep an existing Core identity, reuse the content of the former `keys/core.key`)
 
 ## Role Variables
 
@@ -42,7 +42,8 @@ Mode is controlled per-host by `komodo_mode`:
 | `komodo_swarm_traefik_entrypoints` | `websecure` | Traefik entrypoints for the Core router |
 | `komodo_swarm_traefik_middlewares` | `[internal-only@file]` | Traefik middlewares on the Core router (`[]` for none) |
 | `komodo_swarm_traefik_certresolver` | `""` | Traefik cert resolver, empty when certificates come from the file provider |
-| `komodo_swarm_keys_dir` | `{{ komodo_install_dir }}/keys` | Core key directory (bind mount, must be on storage shared by all nodes) |
+| `komodo_core_private_key` | `{{ vault_komodo_core_private_key }}` | Swarm mode: Core private key (PEM), stored as a swarm secret |
+| `komodo_swarm_secret_versions_to_keep` | `2` | Swarm mode: number of old versions kept per rotated swarm secret |
 
 ## Swarm mode
 
@@ -55,12 +56,16 @@ komodo_swarm_mongo_placement_constraints:
   - node.hostname == <node hostname>
 ```
 
-Task flow on the core host: assert the Mongo constraint, create the install and keys directories, render `stack.yaml` (0640), run `docker stack deploy -c stack.yaml komodo` (changed on Creating/Updating, same mechanism as the other swarm roles), wait for `/version` on `komodo_core_api_url`. Then the shared Periphery tasks run on every host that has the role, the core host included.
+Task flow on the core host: assert the Mongo constraint, create the install directory, create the swarm secrets, render `stack.yaml` (0640, contains no secret), run `docker stack deploy -c stack.yaml komodo` (changed on Creating/Updating, same mechanism as the other swarm roles), wait for `/version` on `komodo_core_api_url`. Then the shared Periphery tasks run on every host that has the role, the core host included.
 
 - The stack has a `core` service (internal overlay network + the external Traefik network, labels under `deploy`) and a `mongo` service (internal network only, no published port).
-- MongoDB data uses a node-local named volume, never shared storage, hence the mandatory placement constraint. Core's private key lives in `komodo_swarm_keys_dir`, which must be on shared storage so Core can be rescheduled.
-- Secrets are written in `stack.yaml` (0640, no diff output), like compose mode, `$` is escaped for `docker stack deploy`.
+- MongoDB data uses a node-local named volume, never shared storage, hence the mandatory placement constraint. 
+- **No secret on disk in swarm mode** (`/opt/docker/komodo` may be on GlusterFS). The DB password, JWT secret, webhook secret, OIDC client secret, initial admin password (only with `komodo_local_auth`) and Core private key are Docker Swarm secrets (`community.docker.docker_secret`, `no_log`), mounted under `/run/secrets` and consumed through Komodo's `*_FILE` variables (`KOMODO_DATABASE_PASSWORD_FILE`, `KOMODO_JWT_SECRET_FILE`, `KOMODO_WEBHOOK_SECRET_FILE`, `KOMODO_OIDC_CLIENT_SECRET_FILE`, `KOMODO_INIT_ADMIN_PASSWORD_FILE`, `KOMODO_PRIVATE_KEY_FILE`) and `MONGO_INITDB_ROOT_PASSWORD_FILE`. Mongo and Core share one `db_password` secret (the Komodo DB user is the Mongo root user). `stack.yaml` only holds the usernames and the secret names.
+- **Rotation**: swarm secrets are immutable, so the role uses `rolling_versions`: when a vault value changes a new `komodo_<name>` secret `_v<N>` is created, the stack references it and the service is updated. The `komodo_swarm_secret_versions_to_keep` most recent versions are kept. MongoDB only reads its root password at first initialisation, so rotating `komodo_db_password` also requires changing the user's password in MongoDB first. The Core private key is passed inline (not as `file:`), so Core does not try to write rotation files next to it.
+- Migrating from a previous swarm deployment: put the content of the old `komodo_swarm_keys_dir/core.key` in `vault_komodo_core_private_key` so Periphery agents keep trusting Core, then delete the old `keys` directory (and the old `stack.yaml` content is replaced on the next run).
 - Periphery hosts reach Core through Traefik (`https://<komodo_domain>`), and the onboarding key is minted by delegating to `komodo_core_host`, which therefore must reach `komodo_core_api_url`.
+
+- Compose mode is unchanged: secrets are rendered in clear into `compose.yaml` (root:docker 0640, no diff output, no `.env` file), the file lives on the local host only.
 
 ## Periphery secrets
 
