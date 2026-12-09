@@ -11,4 +11,7 @@
     cmd: "docker service update traefik_proxy --force"
   become: true
   changed_when: false
+  # One cluster-wide service: concurrent updates from several managers fail
+  # with "update out of sequence".
+  run_once: true
   when: traefik_deployment_mode == "swarm"
