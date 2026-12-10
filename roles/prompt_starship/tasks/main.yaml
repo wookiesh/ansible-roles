@@ -20,9 +20,16 @@
 - name: Flush handlers so the locale exists before Starship runs
   ansible.builtin.meta: flush_handlers
 
+# /etc/default/locale is a symlink to ../locale.conf on recent Ubuntu: edit the
+# target, otherwise the link's 0777 shows as a mode change on every run.
+- name: Resolve the system locale file
+  ansible.builtin.stat:
+    path: /etc/default/locale
+  register: prompt_starship_locale_file
+
 - name: Set the system locale to en_US.UTF-8
   ansible.builtin.lineinfile:
-    path: /etc/default/locale
+    path: "{{ prompt_starship_locale_file.stat.lnk_source if prompt_starship_locale_file.stat.islnk | default(false) else '/etc/default/locale' }}"
     regexp: "^LANG="
     line: "LANG=en_US.UTF-8"
     create: true

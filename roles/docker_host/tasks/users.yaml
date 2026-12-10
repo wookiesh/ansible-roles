@@ -68,9 +68,12 @@
     - docker_host_user is defined
     - docker_host_user_groups is defined
 
+# ~user expands on the target: ansible_facts.env.HOME is the home of the SSH
+# user, which is not docker_host_user when they differ (it chowned the SSH
+# user's ~/.docker to docker_host_user).
 - name: Create docker config directory for user
   ansible.builtin.file:
-    path: "{{ ansible_facts.env.HOME }}/.docker"
+    path: "~{{ docker_host_user }}/.docker"
     state: directory
     mode: "0755"
     owner: "{{ docker_host_user }}"
