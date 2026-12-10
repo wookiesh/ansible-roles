@@ -30,6 +30,9 @@
     cmd: openssl genpkey -algorithm X25519 -out {{ komodo_periphery_keys_dir }}/periphery.key
     creates: "{{ komodo_periphery_keys_dir }}/periphery.key"
   become: true
+  register: komodo_periphery_key_generate
+
+# In check mode a first run has no key yet: skip what reads it instead of failing.
 
 - name: Restrict the Komodo Periphery private key to root
   ansible.builtin.file:
@@ -38,6 +41,7 @@
     group: root
     mode: "0600"
   become: true
+  when: not (ansible_check_mode and komodo_periphery_key_generate is changed)
 
 - name: Read back the Komodo Periphery public key
   ansible.builtin.command:
@@ -47,6 +51,7 @@
   check_mode: false
   become: true
   no_log: true
+  when: not (ansible_check_mode and komodo_periphery_key_generate is changed)
 
 # Core stores and compares the key as SPKI base64 DER, i.e. the PEM body without header/footer.
 - name: Set the Komodo Periphery public key fact

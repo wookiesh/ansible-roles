@@ -24,6 +24,7 @@ Mode is controlled per-host by `komodo_mode`:
 | `komodo_image_tag` | `"2.3.4"` | Komodo Core/Periphery image tag, pinned (bump deliberately) |
 | `komodo_mongo_image` | `mongo:7.0.50` | MongoDB image, pinned (core host only) |
 | `komodo_install_dir` | `{{ docker_host_services_root }}/komodo` | Compose project directory |
+| `komodo_periphery_install_dir` | `{{ komodo_install_dir }}` | Periphery compose project, secrets file and keys. Set a node-local path on swarm nodes whose services root is shared (GlusterFS), otherwise every node gets the same key and `PERIPHERY_CONNECT_AS` |
 | `komodo_domain` | `komodo.{{ server_domain }}` | Traefik hostname for Core's web UI/API |
 | `komodo_network` | `{{ traefik_network_name }}` | External Traefik network (core host only) |
 | `komodo_periphery_root_directory` | `/etc/komodo` | Root dir Periphery uses for the stacks/repos it manages on that host, must be identical inside/outside the container ([moghtech/komodo#180](https://github.com/moghtech/komodo/discussions/180)) |
@@ -32,7 +33,7 @@ Mode is controlled per-host by `komodo_mode`:
 | `komodo_periphery_enrolment` | `pubkey` | `pubkey` (host-generated key pair, public key registered through the API with a service-user API key) or `onboarding_key` (legacy, logs in as the local admin to mint an onboarding key) |
 | `komodo_api_key` / `komodo_api_secret` | `{{ vault_komodo_api_key \| default('') }}` / `{{ vault_komodo_api_secret \| default('') }}` | Service-user API key, required with `pubkey` (the role fails with an explicit message when empty) |
 | `komodo_core_public_key` | `""` | Core public key pinned on Periphery (`PERIPHERY_CORE_PUBLIC_KEYS`). Empty = read from Core (`GetCoreInfo`) at enrolment |
-| `komodo_periphery_keys_dir` | `{{ komodo_install_dir }}/keys` | `pubkey`: host directory (root, 0700) holding `periphery.key`, mounted at `/config/keys` |
+| `komodo_periphery_keys_dir` | `{{ komodo_periphery_install_dir }}/keys` | `pubkey`: host directory (root, 0700) holding `periphery.key`, mounted at `/config/keys` |
 | `komodo_oidc_enabled` | `true` | Enable generic OIDC login on Core |
 | `komodo_oidc_provider` | Authentik URL (homelab) | OIDC issuer URL, no `.well-known` suffix, e.g. `https://auth.example.com/application/o/komodo` (Authentik) or `https://login.microsoftonline.com/<tenant-id>/v2.0` (Microsoft Entra ID) |
 | `komodo_oidc_client_id` / `komodo_oidc_client_secret` | homelab id / vault | From the identity provider. Redirect URI to register: `https://{{ komodo_domain }}/auth/oidc/callback` |
@@ -108,7 +109,7 @@ komodo_periphery_secrets:
   DB_PASSWORD: "{{ vault_app_db_password }}"
 ```
 
-When non-empty, the role renders `{{ komodo_install_dir }}/periphery.config.toml` (root:root, 0600) with a `[secrets]` section, mounts it read-only at `/config/periphery.config.toml` and sets `PERIPHERY_CONFIG_PATHS=/config/periphery.config.toml` (upstream reference: [config/periphery.config.toml](https://github.com/moghtech/komodo/blob/main/config/periphery.config.toml), "SECRETS" section). The container is recreated when the file changes. Komodo resources reference a secret by name with `[[DB_PASSWORD]]`, the value stays on the host and is never stored in Komodo's database. When the dict is empty, no file is written (an existing one is removed) and nothing is mounted. Applies to every Periphery, including the local one in compose core mode.
+When non-empty, the role renders `{{ komodo_periphery_install_dir }}/periphery.config.toml` (root:root, 0600) with a `[secrets]` section, mounts it read-only at `/config/periphery.config.toml` and sets `PERIPHERY_CONFIG_PATHS=/config/periphery.config.toml` (upstream reference: [config/periphery.config.toml](https://github.com/moghtech/komodo/blob/main/config/periphery.config.toml), "SECRETS" section). The container is recreated when the file changes. Komodo resources reference a secret by name with `[[DB_PASSWORD]]`, the value stays on the host and is never stored in Komodo's database. When the dict is empty, no file is written (an existing one is removed) and nothing is mounted. Applies to every Periphery, including the local one in compose core mode.
 
 ## Example
 

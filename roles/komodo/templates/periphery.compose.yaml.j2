@@ -19,7 +19,7 @@ services:
       - /proc:/proc
       - {{ komodo_periphery_root_directory }}:{{ komodo_periphery_root_directory }}
 {% if komodo_periphery_secrets | length > 0 %}
-      - {{ komodo_install_dir }}/periphery.config.toml:/config/periphery.config.toml:ro
+      - {{ komodo_periphery_install_dir }}/periphery.config.toml:/config/periphery.config.toml:ro
 {% endif %}
     environment:
       PERIPHERY_CORE_ADDRESSES: https://{{ komodo_domain }}

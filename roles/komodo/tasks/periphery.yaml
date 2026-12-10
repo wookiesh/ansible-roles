@@ -20,9 +20,9 @@
     - not ansible_check_mode
     - komodo_core_deploy_mode == "swarm"
 
-- name: Create Komodo install directory
+- name: Create Komodo Periphery install directory
   ansible.builtin.file:
-    path: "{{ komodo_install_dir }}"
+    path: "{{ komodo_periphery_install_dir }}"
     state: directory
     owner: root
     group: "{{ docker_host_services_group | default('docker') }}"
@@ -53,7 +53,7 @@
   diff: false  # the file embeds secrets (API token, onboarding key)
   ansible.builtin.template:
     src: periphery.compose.yaml.j2
-    dest: "{{ komodo_install_dir }}/compose.yaml"
+    dest: "{{ komodo_periphery_install_dir }}/compose.yaml"
     owner: root
     group: "{{ docker_host_services_group | default('docker') }}"
     mode: "0640"
@@ -64,7 +64,7 @@
 
 - name: Deploy Komodo Periphery
   community.docker.docker_compose_v2:
-    project_src: "{{ komodo_install_dir }}"
+    project_src: "{{ komodo_periphery_install_dir }}"
     state: present
     recreate: "{{ 'always' if (komodo_periphery_secrets_file.changed | default(false)) else 'auto' }}"
   when: not ansible_check_mode
