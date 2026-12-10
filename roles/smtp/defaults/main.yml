@@ -68,6 +68,11 @@ smtp_relayhost_enabled: false
 smtp_relay_domains: [] # Required if relayhost_enabled
 smtp_external_relayhost: ""
 smtp_external_relayhost_port: 587
+# Also listen on port 587 (submission) with the same policy as port 25: TLS is
+# mandatory (smtpd_tls_security_level=encrypt), nothing else changes. For clients
+# that default to STARTTLS on 587 (Forgejo, most apps). Off by default, no change
+# for existing consumers.
+smtp_relay_submission_enabled: false
 
 # Multi-Relay Configuration, sender-dependent routing to multiple external
 # relays (e.g. different sender domains going out via different providers),

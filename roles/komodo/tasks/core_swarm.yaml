@@ -1,0 +1,82 @@
+---
+- name: Assert MongoDB is pinned to a node (node-local volume)
+  ansible.builtin.assert:
+    that:
+      - komodo_swarm_mongo_placement_constraints | length > 0
+    fail_msg: >-
+      komodo_swarm_mongo_placement_constraints must pin MongoDB to one node,
+      its data is on a node-local volume.
+
+- name: Create Komodo install directory
+  ansible.builtin.file:
+    path: "{{ komodo_install_dir }}"
+    state: directory
+    owner: root
+    group: "{{ docker_host_services_group | default('docker') }}"
+    mode: "2775"
+  become: true
+
+- name: Build the list of Komodo swarm secrets
+  ansible.builtin.set_fact:
+    komodo_swarm_secrets_data: >-
+      {{
+        {
+          'db_password': komodo_db_password,
+          'jwt_secret': komodo_jwt_secret,
+          'webhook_secret': komodo_webhook_secret,
+          'core_private_key': komodo_core_private_key,
+        }
+        | combine({'admin_password': komodo_admin_password} if komodo_local_auth | bool else {})
+        | combine({'oidc_client_secret': komodo_oidc_client_secret} if komodo_oidc_enabled | bool else {})
+      }}
+  no_log: true
+
+# Swarm secrets are immutable: rolling_versions creates "<name>_v<N>" when the value changes
+# (a label holds a hash of the data) and the stack references the name returned by the module.
+- name: Create Komodo swarm secrets
+  community.docker.docker_secret:
+    name: "{{ komodo_swarm_stack_name }}_{{ item.key }}"
+    data: "{{ item.value }}"
+    rolling_versions: true
+    versions_to_keep: "{{ komodo_swarm_secret_versions_to_keep }}"
+    state: present
+  loop: "{{ komodo_swarm_secrets_data | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: komodo_swarm_secret_results
+  no_log: true
+
+- name: Collect the versioned secret names
+  ansible.builtin.set_fact:
+    komodo_swarm_secret_names: >-
+      {{ dict(komodo_swarm_secrets_data.keys() | list
+         | zip(komodo_swarm_secret_results.results
+               | map(attribute='secret_name', default='pending-check-mode') | list)) }}
+
+- name: Deploy Komodo Core stack file
+  ansible.builtin.template:
+    src: core.stack.yaml.j2
+    dest: "{{ komodo_install_dir }}/stack.yaml"
+    owner: root
+    group: "{{ docker_host_services_group | default('docker') }}"
+    mode: "0640"
+  become: true
+
+- name: Deploy Komodo Core (swarm stack)
+  ansible.builtin.command: docker stack deploy -c stack.yaml {{ komodo_swarm_stack_name }}
+  args:
+    chdir: "{{ komodo_install_dir }}"
+  register: komodo_stack_result
+  changed_when: ((komodo_stack_result.stdout | default('')) | regex_search('(Updating|Creating)')) is not none
+  when: not ansible_check_mode
+
+- name: Wait for Komodo Core API to be reachable
+  ansible.builtin.uri:
+    url: "{{ komodo_core_api_url }}/version"
+    status_code: [200]
+    validate_certs: "{{ komodo_core_api_validate_certs }}"
+  register: komodo_core_health
+  until: komodo_core_health.status == 200
+  retries: 40
+  delay: 5
+  when: not ansible_check_mode

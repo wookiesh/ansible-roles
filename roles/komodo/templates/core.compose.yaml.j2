@@ -41,9 +41,13 @@ services:
       KOMODO_HOST: https://{{ komodo_domain }}
       KOMODO_TITLE: Komodo
       KOMODO_PERIPHERY_PUBLIC_KEY: file:/config/keys/periphery.pub
-      KOMODO_LOCAL_AUTH: "true"
+      KOMODO_LOCAL_AUTH: "{{ komodo_local_auth | bool | lower }}"
+      KOMODO_DISABLE_LOCAL_USER_REGISTRATION: "{{ komodo_disable_local_registration | bool | lower }}"
+      KOMODO_ENABLE_NEW_USERS: "false"
+{% if komodo_local_auth | bool %}
       KOMODO_INIT_ADMIN_USERNAME: {{ komodo_admin_username }}
       KOMODO_INIT_ADMIN_PASSWORD: {{ komodo_admin_password }}
+{% endif %}
       KOMODO_WEBHOOK_SECRET: {{ komodo_webhook_secret }}
       KOMODO_JWT_SECRET: {{ komodo_jwt_secret }}
       KOMODO_FIRST_SERVER_NAME: "{{ komodo_core_host }}"
@@ -80,8 +84,14 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/proc
       - {{ komodo_periphery_root_directory }}:{{ komodo_periphery_root_directory }}
+{% if komodo_periphery_secrets | length > 0 %}
+      - {{ komodo_install_dir }}/periphery.config.toml:/config/periphery.config.toml:ro
+{% endif %}
     environment:
       PERIPHERY_CORE_ADDRESS: ws://core:9120
+{% if komodo_periphery_secrets | length > 0 %}
+      PERIPHERY_CONFIG_PATHS: /config/periphery.config.toml
+{% endif %}
       PERIPHERY_CONNECT_AS: "{{ komodo_core_host }}"
       PERIPHERY_CORE_PUBLIC_KEYS: file:/config/keys/core.pub
       PERIPHERY_ROOT_DIRECTORY: "{{ komodo_periphery_root_directory }}"

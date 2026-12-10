@@ -10,19 +10,35 @@ services:
 {% endfor %}
 {% endif %}
     volumes:
+{% if komodo_periphery_enrolment == 'pubkey' %}
+      - {{ komodo_periphery_keys_dir }}:/config/keys
+{% else %}
       - keys:/config/keys
+{% endif %}
       - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/proc
       - {{ komodo_periphery_root_directory }}:{{ komodo_periphery_root_directory }}
+{% if komodo_periphery_secrets | length > 0 %}
+      - {{ komodo_install_dir }}/periphery.config.toml:/config/periphery.config.toml:ro
+{% endif %}
     environment:
-      PERIPHERY_CORE_ADDRESS: https://{{ komodo_domain }}
+      PERIPHERY_CORE_ADDRESSES: https://{{ komodo_domain }}
+{% if komodo_periphery_secrets | length > 0 %}
+      PERIPHERY_CONFIG_PATHS: /config/periphery.config.toml
+{% endif %}
       PERIPHERY_CONNECT_AS: "{{ inventory_hostname }}"
-{% if komodo_periphery_onboarding_key is defined and komodo_periphery_onboarding_key %}
-      PERIPHERY_ONBOARDING_KEY: "{{ komodo_periphery_onboarding_key }}"
+{% if komodo_periphery_enrolment == 'pubkey' %}
+      PERIPHERY_PRIVATE_KEY: file:/config/keys/periphery.key
+      PERIPHERY_CORE_PUBLIC_KEYS: "{{ komodo_periphery_core_public_key_effective }}"
+{% endif %}
+{% if komodo_periphery_enrolment == 'onboarding_key' and komodo_periphery_onboarding_key_effective | default('') %}
+      PERIPHERY_ONBOARDING_KEY: "{{ komodo_periphery_onboarding_key_effective }}"
 {% endif %}
       PERIPHERY_ROOT_DIRECTORY: "{{ komodo_periphery_root_directory }}"
     labels:
       - komodo.skip=
 
+{% if komodo_periphery_enrolment != 'pubkey' %}
 volumes:
   keys:
+{% endif %}

@@ -17,6 +17,56 @@
   tags:
     - smtp_configure
 
+- name: Check whether the submission service is defined in master.cf
+  ansible.builtin.command: postconf -M submission/inet
+  register: smtp_submission_current
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  tags:
+    - smtp_configure
+
+- name: Enable the submission service (port 587) in master.cf
+  ansible.builtin.command: >-
+    postconf -M 'submission/inet=submission inet n - y - - smtpd'
+  become: true
+  when:
+    - smtp_relay_submission_enabled | bool
+    - smtp_submission_current.stdout | trim | length == 0
+  changed_when: true
+  notify:
+    - Restart postfix
+  tags:
+    - smtp_configure
+
+- name: Set the submission service options (TLS required, own syslog name)
+  ansible.builtin.command: "postconf -P 'submission/inet/{{ item }}'"
+  become: true
+  loop:
+    - syslog_name=postfix/submission
+    - smtpd_tls_security_level=encrypt
+  when:
+    - smtp_relay_submission_enabled | bool
+    - smtp_submission_current.stdout | trim | length == 0
+  changed_when: true
+  notify:
+    - Restart postfix
+  tags:
+    - smtp_configure
+
+- name: Disable the submission service (port 587) in master.cf
+  ansible.builtin.command: postconf -MX submission/inet
+  become: true
+  when:
+    - not (smtp_relay_submission_enabled | bool)
+    - smtp_submission_current.stdout | trim | length > 0
+  changed_when: true
+  notify:
+    - Restart postfix
+  tags:
+    - smtp_configure
+
 - name: Create SASL password file for external relay authentication
   ansible.builtin.template:
     src: sasl_passwd.j2

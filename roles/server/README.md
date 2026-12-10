@@ -27,7 +27,7 @@
 - `server_unattended_upgrades_automatic_reboot_time`: Time of day for the automatic reboot, local time (default: `03:00`)
 
 ### Apticron Notifications
-- `server_apticron_enabled`: Enable apticron notifications (default: true)
+- `server_apticron_enabled`: Enable apticron notifications (default: false). When false, the role purges apticron from the host.
 - `server_apticron_email`: Email for notifications (default: root)
 
 

@@ -128,6 +128,24 @@
         force: false
       become: true
 
+- name: Remove apticron when notifications are disabled
+  when:
+    - not server_apticron_enabled
+    - ansible_facts['os_family'] == 'Debian'
+  block:
+    - name: Remove apticron package and its configuration
+      ansible.builtin.apt:
+        name: apticron
+        state: absent
+        purge: true
+      become: true
+
+    - name: Remove the leftover /etc/apticron directory
+      ansible.builtin.file:
+        path: /etc/apticron
+        state: absent
+      become: true
+
 # -----------------------------------------------------------------------------
 # APT CLEANUP
 # -----------------------------------------------------------------------------
