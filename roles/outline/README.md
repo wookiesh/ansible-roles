@@ -1,5 +1,7 @@
 # Outline Role
 
+> **DEPRECATED**, Migrated to a Komodo Stack (2026-12-10). This role is kept for reference and will be removed once confirmed unused elsewhere.
+
 Deploys [Outline](https://www.getoutline.com/) wiki with Postgres and Redis via Docker Compose. OIDC authentication (Authentik).
 
 ## Requirements
