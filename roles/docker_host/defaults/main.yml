@@ -62,6 +62,9 @@ docker_host_daemon_json: {}
 # Docker Compose settings
 docker_host_compose_install: true
 docker_host_compose_install_method: "plugin" # plugin (recommended) or standalone
+# Package providing `docker compose`: docker-compose-plugin with Docker's packages (docker-ce),
+# docker-compose-v2 on Ubuntu hosts running the distribution's docker.io.
+docker_host_compose_plugin_package: "docker-compose-plugin"
 docker_host_compose_version: "latest"
 
 # Container management

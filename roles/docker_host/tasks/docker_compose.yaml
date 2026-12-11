@@ -13,7 +13,7 @@
 
 - name: Install Docker Compose plugin (Ubuntu/Debian)
   ansible.builtin.apt:
-    name: docker-compose-plugin
+    name: "{{ docker_host_compose_plugin_package }}"
     state: present
     update_cache: true
   become: true
@@ -25,7 +25,7 @@
 
 - name: Install Docker Compose plugin (RHEL/CentOS)
   ansible.builtin.dnf:
-    name: docker-compose-plugin
+    name: "{{ docker_host_compose_plugin_package }}"
     state: present
   become: true
   when:

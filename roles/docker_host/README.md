@@ -36,6 +36,7 @@ The role only rewrites fstab: it never mounts or unmounts a data disk, and it fa
 ### Docker Compose
 - `docker_host_compose_install`: Install Docker Compose (default: true)
 - `docker_host_compose_install_method`: plugin or standalone (default: "plugin")
+- `docker_host_compose_plugin_package`: package installed by the `plugin` method (default: "docker-compose-plugin"; use "docker-compose-v2" on Ubuntu hosts running the distribution's `docker.io`)
 - `docker_host_compose_version`: Compose version (default: "latest")
 
 ### Container Management
