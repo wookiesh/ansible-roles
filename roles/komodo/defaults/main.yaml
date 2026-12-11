@@ -63,6 +63,15 @@ komodo_periphery_root_directory: "/etc/komodo"
 # key). Empty by default (container follows the host's normal resolver).
 komodo_periphery_dns: []
 
+# Disks Periphery reports (and alerts on, ServerDisk). Periphery runs in a container and sees
+# every bind-mounted file as a disk, so one host disk shows up several times (/etc/hosts,
+# /etc/hostname, /etc/resolv.conf, the keys and root directory mounts...) and each copy raises
+# its own alert. Rendered as PERIPHERY_INCLUDE_DISK_MOUNTS / PERIPHERY_EXCLUDE_DISK_MOUNTS.
+# /etc/hostname lives on the Docker data root, i.e. the disk that fills up with images.
+# Set include to [] to restore upstream behaviour (report every mount).
+komodo_periphery_include_disk_mounts: ["/etc/hostname"]
+komodo_periphery_exclude_disk_mounts: []
+
 # Periphery-based secrets, rendered into a root-only (0600) Periphery config file under the
 # [secrets] section and mounted read-only into the Periphery container. Stacks reference them
 # with [[KEY]] and Komodo never stores the values. Empty dict = no file, no mount.

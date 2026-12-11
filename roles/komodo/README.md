@@ -39,6 +39,8 @@ Mode is controlled per-host by `komodo_mode`:
 | `komodo_oidc_client_id` / `komodo_oidc_client_secret` | homelab id / vault | From the identity provider. Redirect URI to register: `https://{{ komodo_domain }}/auth/oidc/callback` |
 | `komodo_oidc_use_full_email` | `true` | Use the full email as username for OIDC users instead of the bare subject id (requires the IdP to actually send an `email` claim) |
 | `komodo_periphery_secrets` | `{}` | Dict rendered as the Periphery `[secrets]` section, see "Periphery secrets" |
+| `komodo_periphery_include_disk_mounts` | `["/etc/hostname"]` | `PERIPHERY_INCLUDE_DISK_MOUNTS`: container paths whose disk Periphery reports. Periphery sees every bind-mounted file as a disk, so without a filter one host disk is listed (and raises a `ServerDisk` alert) once per mount. `/etc/hostname` sits on the Docker data root. `[]` reports every mount (upstream behaviour) |
+| `komodo_periphery_exclude_disk_mounts` | `[]` | `PERIPHERY_EXCLUDE_DISK_MOUNTS`: container paths to drop from the disk report |
 | `komodo_periphery_onboarding_key` | `""` | `onboarding_key` enrolment only: key to use when the role cannot mint one (local auth disabled) |
 | `komodo_core_api_url` | `http://127.0.0.1:9120` (compose), `https://<komodo_domain>` (swarm) | Core API URL as seen from the core host (enrolment calls are delegated there) |
 | `komodo_core_api_validate_certs` | `true` | Validate TLS certificates on `komodo_core_api_url` |
