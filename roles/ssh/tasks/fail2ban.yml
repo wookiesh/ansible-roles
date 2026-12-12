@@ -15,6 +15,9 @@
       port = {{ ssh_port }}
       filter = sshd
       logpath = %(sshd_log)s
+      {% if ssh_fail2ban_ignoreip | length > 0 %}
+      ignoreip = 127.0.0.1/8 ::1 {{ ssh_fail2ban_ignoreip | join(' ') }}
+      {% endif %}
       maxretry = {{ ssh_fail2ban_maxretry }}
       findtime = {{ ssh_fail2ban_findtime }}
       bantime = {{ ssh_fail2ban_bantime }}

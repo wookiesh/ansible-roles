@@ -44,6 +44,8 @@ ssh_fail2ban_enabled: true
 ssh_fail2ban_maxretry: 3
 ssh_fail2ban_findtime: 300
 ssh_fail2ban_bantime: 3600
+# Addresses fail2ban never bans (automation hosts, for example a job runner)
+ssh_fail2ban_ignoreip: []
 
 # SSH Banner
 ssh_enable_banner: false
