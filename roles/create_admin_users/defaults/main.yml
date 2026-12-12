@@ -21,5 +21,5 @@ ssh_pikvm_mode: false  # noqa: var-naming[no-role-prefix]
 #     ssh_key: "ssh-ed25519 AAAA... comment"   # literal public key, instead of git_user
 #     key_options: 'from="192.0.2.10"'          # optional authorized_keys options
 #     sudo_nopasswd: true                       # optional, NOPASSWD sudoers drop-in
-#     groups: [sudo]                            # must be allowed by sshd AllowGroups
+#     groups: [ssh-users]                       # must be allowed by sshd AllowGroups
 create_admin_users_list: []

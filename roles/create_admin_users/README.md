@@ -51,7 +51,7 @@ An entry may carry a literal `ssh_key` instead of `git_user`, for an automation 
 create_admin_users_list:
   - name: automation
     full_name: Automation account
-    groups: [sudo]                     # must match sshd's AllowGroups (the ssh role allows ssh-users, sudo, wheel)
+    groups: [ssh-users]                # must match sshd's AllowGroups (the ssh role allows ssh-users, sudo, wheel); root comes from sudo_nopasswd, not from the sudo group
     ssh_key: "ssh-ed25519 AAAA... automation"
     key_options: 'from="192.0.2.10"'   # optional, restrict the key to the runner's address
     sudo_nopasswd: true                # optional, /etc/sudoers.d/90-automation-nopasswd
