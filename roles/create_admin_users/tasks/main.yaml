@@ -45,7 +45,7 @@
     url: "{{ create_admin_users_git_url }}/{{ item.git_user }}.keys"
     return_content: true
   register: create_admin_users_git_keys
-  loop: "{{ create_admin_users_list }}"
+  loop: "{{ create_admin_users_list | selectattr('git_user', 'defined') | list }}"
   loop_control:
     label: "{{ item.git_user }}"
   delegate_to: localhost
@@ -54,7 +54,7 @@
   check_mode: false
   when: not ssh_pikvm_mode
 
-- name: Authorize SSH keys
+- name: Authorize SSH keys from the git provider
   ansible.posix.authorized_key:
     user: "{{ item.item.name }}"
     key: "{{ item.content }}"
@@ -63,6 +63,33 @@
   loop: "{{ create_admin_users_git_keys.results }}"
   loop_control:
     label: "{{ item.item.name }}"
+  become: true
+  when: not ssh_pikvm_mode
+
+- name: Authorize literal SSH keys
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.ssh_key }}"
+    key_options: "{{ item.key_options | default(omit) }}"
+    state: present
+    exclusive: false
+  loop: "{{ create_admin_users_list | selectattr('ssh_key', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  when: not ssh_pikvm_mode
+
+- name: Grant passwordless sudo to automation users
+  ansible.builtin.copy:
+    content: "{{ item.name }} ALL=(ALL) NOPASSWD:ALL\n"
+    dest: "/etc/sudoers.d/90-{{ item.name }}-nopasswd"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  loop: "{{ create_admin_users_list | selectattr('sudo_nopasswd', 'defined') | selectattr('sudo_nopasswd') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
   become: true
   when: not ssh_pikvm_mode
 

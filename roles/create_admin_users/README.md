@@ -43,6 +43,22 @@ create_admin_users_list:
                              # default (account stays locked/keys-only).
 ```
 
+### Service accounts (literal key, no git provider)
+
+An entry may carry a literal `ssh_key` instead of `git_user`, for an automation account that has no profile on the git provider (for example the account a job runner connects with):
+
+```yaml
+create_admin_users_list:
+  - name: automation
+    full_name: Automation account
+    groups: [sudo]                     # must match sshd's AllowGroups (the ssh role allows ssh-users, sudo, wheel)
+    ssh_key: "ssh-ed25519 AAAA... automation"
+    key_options: 'from="192.0.2.10"'   # optional, restrict the key to the runner's address
+    sudo_nopasswd: true                # optional, /etc/sudoers.d/90-automation-nopasswd
+```
+
+`key_options` is passed to `authorized_key`. `sudo_nopasswd` writes a validated sudoers drop-in giving the account passwordless sudo, since a non-interactive account has no SSH agent for `pam_ssh_agent_auth`. Such an account is as powerful as root on every host it is created on: restrict the key with `from=` and keep the private key in a secret store.
+
 ## Sudo authentication
 
 When `create_admin_users_pam_sudo_enabled` is true, the role:

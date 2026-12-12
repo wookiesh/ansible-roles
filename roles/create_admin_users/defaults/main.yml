@@ -13,8 +13,13 @@ ssh_pikvm_mode: false  # noqa: var-naming[no-role-prefix]
 # List of admin users to create, define in inventory, not here
 # create_admin_users_list:
 #   - name: alice             # Linux username
-#     git_user: jpn           # username on the git provider
+#     git_user: jpn           # username on the git provider (keys fetched from <url>/<git_user>.keys)
 #     full_name: Alice        # optional, sets GECOS field
 #     groups: [sudo, docker]
 #     shell: /bin/zsh         # optional, overrides create_admin_users_shell
+#   - name: automation        # service account without a git provider profile
+#     ssh_key: "ssh-ed25519 AAAA... comment"   # literal public key, instead of git_user
+#     key_options: 'from="192.0.2.10"'          # optional authorized_keys options
+#     sudo_nopasswd: true                       # optional, NOPASSWD sudoers drop-in
+#     groups: [sudo]                            # must be allowed by sshd AllowGroups
 create_admin_users_list: []
