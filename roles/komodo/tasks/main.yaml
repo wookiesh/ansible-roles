@@ -19,3 +19,8 @@
   ansible.builtin.import_tasks: periphery.yaml
   tags: [komodo_periphery]
   when: komodo_mode == "periphery" or komodo_core_deploy_mode == "swarm"
+
+- name: Import Komodo MongoDB backup tasks
+  ansible.builtin.import_tasks: mongo_backup.yaml
+  tags: [komodo_backup]
+  when: komodo_mongo_backup_enabled | bool

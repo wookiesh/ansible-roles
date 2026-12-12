@@ -1,0 +1,54 @@
+---
+- name: Assert age recipient public key is configured for Komodo MongoDB backup
+  ansible.builtin.assert:
+    that:
+      - komodo_mongo_backup_age_recipient | length > 0
+      - komodo_mongo_backup_age_recipient is match('^age1[0-9a-z]+$')
+    fail_msg: "komodo_mongo_backup_age_recipient must be a valid age public key (age1...)"
+
+- name: Ensure age encryption package is installed
+  ansible.builtin.apt:
+    name: age
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+
+- name: Create encrypted Komodo MongoDB backup directory
+  ansible.builtin.file:
+    path: "{{ komodo_mongo_backup_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+
+- name: Deploy Komodo MongoDB backup script
+  ansible.builtin.template:
+    src: mongo_backup.sh.j2
+    dest: /usr/local/sbin/komodo-mongo-backup.sh
+    owner: root
+    group: root
+    mode: "0750"
+  become: true
+
+- name: Deploy Komodo MongoDB backup systemd unit and timer
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "/etc/systemd/system/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: "mongo_backup.service.j2", dest: "komodo-mongo-backup.service" }
+    - { src: "mongo_backup.timer.j2", dest: "komodo-mongo-backup.timer" }
+  become: true
+  register: komodo_mongo_backup_units
+
+- name: Enable and start Komodo MongoDB backup timer
+  ansible.builtin.systemd_service:
+    name: komodo-mongo-backup.timer
+    daemon_reload: "{{ komodo_mongo_backup_units.changed }}"
+    enabled: true
+    state: started
+  become: true

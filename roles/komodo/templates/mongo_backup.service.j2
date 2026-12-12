@@ -1,0 +1,10 @@
+[Unit]
+Description=Encrypted Komodo MongoDB logical backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/komodo-mongo-backup.sh
+Nice=10
+IOSchedulingClass=idle

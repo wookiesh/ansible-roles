@@ -124,3 +124,11 @@ komodo_swarm_traefik_certresolver: ""
 # Caveat: the MongoDB root password only applies on first initialisation of its data volume,
 # rotating komodo_db_password requires changing it in MongoDB first (see README).
 komodo_swarm_secret_versions_to_keep: 2
+
+# --- Optional encrypted MongoDB backup (systemd timer on the MongoDB host) ---
+komodo_mongo_backup_enabled: false
+komodo_mongo_backup_dir: "/var/backups/komodo-mongo"
+komodo_mongo_backup_retention_days: 14
+komodo_mongo_backup_schedule: "*-*-* 02:30:00"
+komodo_mongo_backup_container_filter: "label=com.docker.swarm.service.name={{ komodo_swarm_stack_name }}_mongo"
+komodo_mongo_backup_age_recipient: ""

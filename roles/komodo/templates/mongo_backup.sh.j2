@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+BACKUP_DIR="{{ komodo_mongo_backup_dir }}"
+RETENTION_DAYS="{{ komodo_mongo_backup_retention_days }}"
+CONTAINER_FILTER="{{ komodo_mongo_backup_container_filter }}"
+AGE_RECIPIENT="{{ komodo_mongo_backup_age_recipient }}"
+
+cid="$(docker ps --filter "${CONTAINER_FILTER}" --filter "status=running" -q | head -n1)"
+if [ -z "${cid}" ]; then
+  echo "ERROR: no running MongoDB container matching ${CONTAINER_FILTER}" >&2
+  exit 1
+fi
+
+ts="$(date -u +%Y%m%dT%H%M%SZ)"
+out_file="${BACKUP_DIR}/komodo-mongo-${ts}.archive.gz.age"
+tmp_file="${out_file}.tmp"
+trap 'rm -f "${tmp_file}"' EXIT
+
+docker exec "${cid}" sh -c 'mongodump --username "$MONGO_INITDB_ROOT_USERNAME" --password "$(cat "$MONGO_INITDB_ROOT_PASSWORD_FILE")" --authenticationDatabase admin --archive --gzip --quiet' \
+  | age -r "${AGE_RECIPIENT}" > "${tmp_file}"
+
+if [ ! -s "${tmp_file}" ]; then
+  echo "ERROR: encrypted backup output is empty" >&2
+  exit 1
+fi
+
+mv -f "${tmp_file}" "${out_file}"
+find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'komodo-mongo-*.archive.gz.age' -mtime "+${RETENTION_DAYS}" -delete
+echo "OK: wrote ${out_file} ($(stat -c%s "${out_file}") bytes)"
