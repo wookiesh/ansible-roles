@@ -39,6 +39,10 @@
 ### Journald
 - `server_journald_max_use`: Max disk space for journal logs (default: `200M`)
 
+### Time Synchronization
+- `server_timesyncd_ntp_servers`: NTP servers written to `/etc/systemd/timesyncd.conf.d/ntp.conf` (default: `[]`, meaning the role leaves timesyncd alone and the servers come from DHCP or the distro default). Use the internal time source, never a public pool. A host without `systemd-timesyncd` (chrony, for example) is skipped.
+- `server_rtc_utc`: Run `timedatectl set-local-rtc 0` when the hardware clock is kept in local time (default: false). VMs cloned from an old template can carry `LOCAL` in `/etc/adjtime`, so a reboot reads the RTC an hour off. Idempotent: it only acts when `LocalRTC` is `yes`.
+
 ### Performance Tuning
 - `server_performance_tuning_enabled`: Enable performance tuning (default: false)
 - `server_performance_swappiness`: Swappiness value (default: 10)
@@ -70,6 +74,7 @@ servers:
 ## Tags
 - `server_hostname`: Hostname management tasks
 - `server_updates`: Automatic updates configuration
+- `server_timesync`: timesyncd NTP drop-in and RTC in UTC
 - `server_performance`: Performance tuning tasks
 
 ## Features Status
@@ -81,7 +86,8 @@ servers:
 - [x] Journald size limit
 - [ ] MOTD information
 - [ ] Log rotation configuration
-- [ ] Time synchronization (chrony)
+- [x] Time synchronization (systemd-timesyncd drop-in, RTC in UTC)
+- [ ] Time synchronization with chrony
 
 ## License
 BSD

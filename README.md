@@ -21,7 +21,7 @@ Use `hosts:` in your playbook to control which hosts a role runs on.
 | [`nut_client`](roles/nut_client/) | NUT in netclient mode: `upsmon` watching a remote UPS, `nut-server` masked |
 | [`nut_server`](roles/nut_server/) | NUT server (`upsd` + driver + `upsmon` master) for a USB UPS; credentials come from the inventory |
 | [`prompt_starship`](roles/prompt_starship/) | Install and configure the Starship shell prompt |
-| [`server`](roles/server/) | Configure automatic updates for servers |
+| [`server`](roles/server/) | Hostname, automatic updates, journald limit, optional systemd-timesyncd NTP drop-in and RTC in UTC |
 | [`smtp`](roles/smtp/) | Configure Postfix as null client, relay host, or sender-dependent multi-relay smart-host |
 | [`ssh`](roles/ssh/) | Harden SSH server configuration |
 | [`ssh_config_gen`](roles/ssh_config_gen/) | Generate `~/.ssh/config` entries from Ansible inventory |

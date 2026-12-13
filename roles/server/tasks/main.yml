@@ -250,6 +250,64 @@
   notify: Restart systemd-journald
 
 # -----------------------------------------------------------------------------
+# TIME SYNCHRONIZATION (systemd-timesyncd)
+# -----------------------------------------------------------------------------
+- name: Configure systemd-timesyncd NTP servers
+  when:
+    - server_timesyncd_ntp_servers | length > 0
+    - ansible_facts['os_family'] == 'Debian'
+  tags: [server_timesync]
+  block:
+    - name: Check that systemd-timesyncd is installed
+      ansible.builtin.stat:
+        path: /lib/systemd/system/systemd-timesyncd.service
+      register: server_timesyncd_unit
+
+    - name: Ensure timesyncd drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/timesyncd.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+      when: server_timesyncd_unit.stat.exists
+
+    - name: Configure NTP servers for systemd-timesyncd
+      ansible.builtin.copy:
+        dest: /etc/systemd/timesyncd.conf.d/ntp.conf
+        content: |
+          # Managed by Ansible (server role)
+          [Time]
+          NTP={{ server_timesyncd_ntp_servers | join(' ') }}
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      when: server_timesyncd_unit.stat.exists
+      notify: Restart systemd-timesyncd
+
+- name: Keep the hardware clock (RTC) in UTC
+  when:
+    - server_rtc_utc
+    - ansible_facts['os_family'] == 'Debian'
+  tags: [server_timesync]
+  block:
+    - name: Read whether the RTC is kept in local time
+      ansible.builtin.command: timedatectl show --property=LocalRTC --value
+      register: server_rtc_local
+      changed_when: false
+      check_mode: false
+
+    # No --adjust-system-clock: that would reload the system clock from the RTC,
+    # and the RTC is the value being corrected.
+    - name: Set the RTC to UTC
+      ansible.builtin.command: timedatectl set-local-rtc 0
+      become: true
+      changed_when: true
+      when: server_rtc_local.stdout | trim == 'yes'
+
+# -----------------------------------------------------------------------------
 # SYSTEM PERFORMANCE TUNING
 # -----------------------------------------------------------------------------
 - name: Apply system performance tuning

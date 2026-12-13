@@ -37,6 +37,15 @@ server_apticron_notify_hold: true
 # Journald
 server_journald_max_use: "200M"
 
+# Time synchronization (systemd-timesyncd)
+# NTP servers written to /etc/systemd/timesyncd.conf.d/ntp.conf. Empty means the
+# role does not touch timesyncd (servers then come from DHCP or the distro default).
+# Set it in the inventory with the internal time source, never a public pool.
+server_timesyncd_ntp_servers: []
+# Keep the hardware clock in UTC. VMs cloned from an old template can carry
+# `LOCAL` in /etc/adjtime, which makes a reboot read the RTC an hour off.
+server_rtc_utc: false
+
 # System Performance
 server_performance_tuning_enabled: false
 server_performance_swappiness: 10

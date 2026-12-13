@@ -19,6 +19,12 @@
     state: restarted
   become: true
 
+- name: Restart systemd-timesyncd
+  ansible.builtin.systemd:
+    name: systemd-timesyncd
+    state: restarted
+  become: true
+
 - name: Restart unattended-upgrades
   ansible.builtin.systemd:
     name: unattended-upgrades
