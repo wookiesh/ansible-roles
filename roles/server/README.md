@@ -26,6 +26,10 @@
 - `server_unattended_upgrades_automatic_reboot_with_users`: Allow that automatic reboot even if users are logged in (default: false)
 - `server_unattended_upgrades_automatic_reboot_time`: Time of day for the automatic reboot, local time (default: `03:00`)
 
+### Ubuntu Pro (ESM)
+- `server_ubuntu_pro_token`: Ubuntu Pro token (default: `""`, the role then does not touch Ubuntu Pro). Ubuntu only. Set it in the inventory from a vault variable, never in the role. Hosts that are not attached, or whose subscription is expired, are detached then attached again with `pro attach --attach-config` (the token never appears in the process list). Required before unattended-upgrades: an expired subscription makes `esm.ubuntu.com` answer 401 and every apt upgrade aborts.
+- `server_ubuntu_pro_no_log`: Hide the token-handling tasks from the output (default: true)
+
 ### Apticron Notifications
 - `server_apticron_enabled`: Enable apticron notifications (default: false). When false, the role purges apticron from the host.
 - `server_apticron_email`: Email for notifications (default: root)

@@ -4,6 +4,12 @@ server_hostname_manage: true
 server_hostname_update_hosts: true
 server_hostname_fqdn: "{{ inventory_hostname if '.' in inventory_hostname else inventory_hostname + '.' + server_domain }}"
 
+# Ubuntu Pro (ESM)
+# Empty = the role does not touch Ubuntu Pro. Never put a token here: it lives in the inventory,
+# itself taken from the vault. Hosts whose subscription expired are detached and re-attached.
+server_ubuntu_pro_token: ""
+server_ubuntu_pro_no_log: true
+
 # Automatic Updates
 server_automatic_updates_enabled: true
 server_auto_update_config_file: "/etc/apt/apt.conf.d/20auto-upgrades"

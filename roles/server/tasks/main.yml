@@ -51,6 +51,68 @@
         msg: "Hostname successfully set to: {{ server_hostname_verification.stdout }}"
 
 # -----------------------------------------------------------------------------
+# UBUNTU PRO (ESM) ATTACHMENT
+# -----------------------------------------------------------------------------
+# Opt-in: nothing happens while server_ubuntu_pro_token is empty. Needed before the
+# automatic updates below: with an expired subscription the esm.ubuntu.com repositories
+# answer 401 and every apt upgrade (unattended or not) aborts.
+- name: Attach to Ubuntu Pro
+  tags: [ubuntu_pro]
+  when:
+    - server_ubuntu_pro_token | length > 0
+    - ansible_facts['distribution'] == 'Ubuntu'
+  block:
+    # Read-only, so it also runs in --check mode (otherwise stdout is empty and the next task cannot parse it)
+    - name: Read the Ubuntu Pro attachment status
+      ansible.builtin.command: pro api u.pro.status.is_attached.v1
+      become: true
+      register: server_ubuntu_pro_status
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Work out whether the host needs (re)attaching
+      ansible.builtin.set_fact:
+        server_ubuntu_pro_needs_attach: "{{ not (server_ubuntu_pro_status.stdout | from_json).data.attributes.is_attached_and_contract_valid }}"
+      when: server_ubuntu_pro_status.rc == 0
+
+    # An expired contract reports is_attached=false while the host is still bound to it (pro attach then
+    # answers "already attached"), so detach whenever a (re)attach is needed. Rc 1 on a never-attached host is fine.
+    - name: Detach the previous (expired) subscription
+      ansible.builtin.command: pro detach --assume-yes
+      become: true
+      register: server_ubuntu_pro_detach
+      changed_when: server_ubuntu_pro_detach.rc == 0
+      failed_when: false
+      when: server_ubuntu_pro_needs_attach | default(false) | bool
+
+    - name: Attach to Ubuntu Pro
+      when: server_ubuntu_pro_needs_attach | default(false) | bool
+      block:
+        # --attach-config keeps the token out of the process list (a plain `pro attach <token>` shows it in ps)
+        - name: Write the temporary attach config
+          ansible.builtin.copy:
+            content: "token: {{ server_ubuntu_pro_token }}\n"
+            dest: /root/.pro-attach.yaml
+            owner: root
+            group: root
+            mode: "0600"
+          become: true
+          no_log: "{{ server_ubuntu_pro_no_log }}"
+
+        - name: Run pro attach
+          ansible.builtin.command: pro attach --attach-config /root/.pro-attach.yaml
+          become: true
+          changed_when: true
+          no_log: "{{ server_ubuntu_pro_no_log }}"
+      always:
+        - name: Remove the temporary attach config
+          ansible.builtin.file:
+            path: /root/.pro-attach.yaml
+            state: absent
+          become: true
+
+# -----------------------------------------------------------------------------
 # AUTOMATIC UPDATES CONFIGURATION
 # -----------------------------------------------------------------------------
 - name: Configure automatic updates
