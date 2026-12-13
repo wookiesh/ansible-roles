@@ -38,6 +38,9 @@ Deploys [Outline](https://www.getoutline.com/) wiki with Postgres and Redis via 
 | `outline_file_storage_local_root_dir` | `/var/lib/outline/data` | Local storage path |
 | `outline_file_storage_upload_max_size` | `262144000` | Max upload size in bytes |
 | `outline_force_https` | `false` | HTTPS redirect (Traefik handles TLS) |
+| `outline_rate_limiter_enabled` | `true` | Per-IP rate limiter (`RATE_LIMITER_ENABLED`) |
+| `outline_rate_limiter_requests` | `1000` | Requests allowed per client IP and window. A cold page load is about 320 requests (Outline 1.13), and clients behind a shared proxy share the budget |
+| `outline_rate_limiter_window` | `60` | Window in seconds |
 
 ### Database
 
