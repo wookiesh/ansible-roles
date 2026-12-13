@@ -23,6 +23,12 @@ outline_file_storage_local_root_dir: "/var/lib/outline/data"
 outline_file_storage_upload_max_size: 262144000
 outline_force_https: "false"
 
+# Rate limiter (per client IP). A cold page load is ~320 static requests (Outline 1.13),
+# so a few forced reloads exceed 1000/min. Behind a shared proxy/NAT the budget is shared too.
+outline_rate_limiter_enabled: "true"
+outline_rate_limiter_requests: 1000
+outline_rate_limiter_window: 60
+
 # Postgres
 outline_pg_user: "outline"
 outline_pg_db: "outline"
